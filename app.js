@@ -1017,9 +1017,10 @@
         `;
       }
 
-      const alphabetIndexHTML = renderAlphabetIndex([...filtered, ...sagaSortedItems]);
+      const alphabetIndexHTML = renderAlphabetIndex([...filtered, ...sagaSortedItems], category);
       const alphabetIndexClass = alphabetIndexHTML ? ' has-alphabet-index' : '';
       container.innerHTML = `<div class="space-y-6${alphabetIndexClass}">${banner}${filterBar}<div class="space-y-8">${gridHTML}</div>${alphabetIndexHTML}</div>`;
+      setupAlphabetIndexInteractions(category);
     }
 
     function renderStatusPills(category, doneLabel, todoLabel, includeInProgress = false) {
@@ -1055,21 +1056,68 @@
       return /^[A-Z]$/.test(initial) ? initial : '';
     }
 
-    function renderAlphabetIndex(collectionItems) {
-      const availableLetters = new Set(collectionItems.map(item => getTitleInitial(item.title)).filter(Boolean));
+    function getCreatorInitial(creator) {
+      return getTitleInitial(getSurnameSortKey(creator));
+    }
+
+    function renderAlphabetIndex(collectionItems, category) {
+      const isFilms = category === 'films';
+      const getInitial = isFilms
+        ? item => getCreatorInitial(item.creator)
+        : item => getTitleInitial(item.title);
+      const availableLetters = new Set(collectionItems.map(getInitial).filter(Boolean));
       if (!availableLetters.size) return '';
 
       const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => `
-        <button type="button" data-letter="${letter}" aria-label="Aller aux titres commençant par ${letter}" onclick="jumpToTitleLetter('${letter}')" ${availableLetters.has(letter) ? '' : 'disabled'}>
+        <button type="button" data-letter="${letter}" aria-label="${isFilms ? 'Aller aux réalisateurs commençant par' : 'Aller aux titres commençant par'} ${letter}" onclick="jumpToAlphabetLetter('${letter}', '${category}')" ${availableLetters.has(letter) ? '' : 'disabled'}>
           ${letter}
         </button>
       `).join('');
-      return `<nav id="alphabet-index" aria-label="Index alphabétique des titres">${buttons}</nav>`;
+      return `<nav id="alphabet-index" aria-label="${isFilms ? 'Index alphabétique des réalisateurs' : 'Index alphabétique des titres'}">${buttons}</nav>`;
     }
 
-    function jumpToTitleLetter(letter) {
-      const target = document.querySelector(`[data-title-initial="${letter}"]`);
+    function jumpToAlphabetLetter(letter, category) {
+      const attribute = category === 'films' ? 'data-creator-initial' : 'data-title-initial';
+      const target = document.querySelector(`[${attribute}="${letter}"]`);
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function setupAlphabetIndexInteractions(category) {
+      if (typeof document === 'undefined') return;
+      const nav = document.getElementById('alphabet-index');
+      if (!nav) return;
+
+      let activeLetter = '';
+      const jumpAtPoint = event => {
+        const element = document.elementFromPoint(event.clientX, event.clientY);
+        const button = element && element.closest
+          ? element.closest('#alphabet-index button:not(:disabled)')
+          : null;
+        if (!button) return;
+        const letter = button.dataset.letter;
+        if (letter === activeLetter) return;
+        activeLetter = letter;
+        jumpToAlphabetLetter(letter, category);
+      };
+
+      nav.addEventListener('pointerdown', event => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        nav.setPointerCapture(event.pointerId);
+        activeLetter = '';
+        jumpAtPoint(event);
+      });
+      nav.addEventListener('pointermove', event => {
+        if (!nav.hasPointerCapture(event.pointerId)) return;
+        event.preventDefault();
+        jumpAtPoint(event);
+      });
+      const releasePointer = event => {
+        if (nav.hasPointerCapture(event.pointerId)) nav.releasePointerCapture(event.pointerId);
+        activeLetter = '';
+      };
+      nav.addEventListener('pointerup', releasePointer);
+      nav.addEventListener('pointercancel', releasePointer);
     }
 
     function renderCard(item, clickHandler) {
@@ -1078,6 +1126,7 @@
 
       const cardClickHandler = clickHandler || `openDetailModal('${item.id}')`;
       const titleInitial = getTitleInitial(item.title);
+      const creatorInitial = getCreatorInitial(item.creator);
       const isMedia = item.category === 'films' || item.category === 'series';
       const statusText = item.status === 'done'
         ? (isMedia ? 'Déjà vu' : 'Lu')
@@ -1111,7 +1160,7 @@
         : '';
 
       return `
-        <article onclick="${cardClickHandler}" data-title-initial="${titleInitial}" class="collection-card tcg-card tcg-card-${item.category}${steelbookClass} cursor-pointer" style="--tcg-accent:${accent}">
+        <article onclick="${cardClickHandler}" data-title-initial="${titleInitial}" data-creator-initial="${creatorInitial}" class="collection-card tcg-card tcg-card-${item.category}${steelbookClass} cursor-pointer" style="--tcg-accent:${accent}">
           <div class="tcg-card-face">
             ${posterWash}
             <div class="tcg-card-heading">
@@ -1564,6 +1613,12 @@
       setTimeout(() => document.getElementById('tmdb-search-query').focus(), 60);
     }
 
+    function openTmdbDirectorFromForm() {
+      openTmdbModal();
+      document.getElementById('tmdb-search-mode').value = 'director';
+      onModalTmdbModeChange();
+    }
+
     function closeTmdbModal() {
       if (modalTmdbDebounce) clearTimeout(modalTmdbDebounce);
       const m = document.getElementById('tmdb-modal');
@@ -1997,6 +2052,7 @@
             .forEach(movie => failedMovieIds.add(movie.id));
         } else {
           switchTab('films');
+          closeFormModal();
         }
       }
 

@@ -233,30 +233,30 @@ test('the saga sort groups every film alphabetically and keeps films without a s
   assert.ok(html.indexOf('Unselected Dune') < html.indexOf('Films hors saga'));
 });
 
-test('alphabet index jumps to available title initials and handles accents', () => {
+test('alphabet index jumps to available director initials and handles accents', () => {
   const app = loadApp();
   const films = [
     { id: 'alpha', category: 'films', title: 'Alpha', creator: 'Director A', status: 'todo' },
-    { id: 'accent', category: 'films', title: 'Été', creator: 'Director B', status: 'todo' }
+    { id: 'accent', category: 'films', title: 'Été', creator: 'Director É', status: 'todo' }
   ];
   vm.runInContext(`items = ${JSON.stringify(films)}; filterState.statusFilter = 'all'; filterState.filmSort = 'title_asc';`, app);
   const container = { innerHTML: '' };
   app.renderUniverseView(container, 'films');
 
-  assert.ok(container.innerHTML.includes('aria-label="Index alphabétique des titres"'));
+  assert.ok(container.innerHTML.includes('aria-label="Index alphabétique des réalisateurs"'));
   assert.ok(container.innerHTML.includes('data-letter="A"'));
   assert.ok(container.innerHTML.includes('data-letter="E"'));
   assert.match(container.innerHTML, /data-letter="B"[^>]*disabled/);
-  assert.ok(container.innerHTML.includes('data-title-initial="E"'));
+  assert.ok(container.innerHTML.includes('data-creator-initial="E"'));
 
   let scrollOptions;
   app.document = {
     querySelector: selector => {
-      assert.equal(selector, '[data-title-initial="E"]');
+      assert.equal(selector, '[data-creator-initial="E"]');
       return { scrollIntoView: options => { scrollOptions = options; } };
     }
   };
-  app.jumpToTitleLetter('E');
+  app.jumpToAlphabetLetter('E', 'films');
   assert.equal(scrollOptions.behavior, 'smooth');
   assert.equal(scrollOptions.block, 'start');
 });
