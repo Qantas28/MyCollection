@@ -1,0 +1,111 @@
+    /* =====================================================================
+       DESIGN TOKENS & TYPOGRAPHY
+       ===================================================================== */
+    :root {
+      --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-serif: 'Lora', Georgia, serif;
+      --font-display: 'Oswald', sans-serif;
+      --font-comic: 'Space Grotesk', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      transition: background-color 0.25s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    /* 1. ACCUEIL / STATS / HASARD : Épuré */
+    body.theme-clean {
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+
+    /* 2. FILMS : Esthétique Blockbuster (#0b1e5b à #102a7a & #facc15) */
+    body.theme-films {
+      background-color: #0b1e5b;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(250, 204, 21, 0.16) 0%, transparent 42%),
+        linear-gradient(180deg, #0b1e5b 0%, #102a7a 55%, #071440 100%);
+      color: #F8FAFC;
+    }
+
+    .font-blockbuster {
+      font-family: var(--font-display);
+      letter-spacing: 0.04em;
+    }
+
+    /* Liseré métallique argent & doré autour des fiches/cartes Steelbook (sans texte) */
+    .steelbook-border {
+      border: 2px solid #facc15;
+      box-shadow:
+        0 0 0 2px #e2e8f0,
+        0 0 0 4px #b4860b,
+        0 14px 28px -6px rgba(0, 0, 0, 0.65);
+    }
+
+    /* 3. SÉRIES : Télé Rétro */
+    body.theme-series {
+      background-color: #1f1916;
+      background-image: radial-gradient(circle at 50% 0%, #2a211c 0%, #171210 100%);
+      color: #F5EFE6;
+    }
+
+    .tv-bezel {
+      border-radius: 1.25rem;
+      border: 3px solid #6E5B4B;
+      box-shadow:
+        inset 0 0 18px rgba(0, 0, 0, 0.55),
+        0 10px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .tv-scanlines {
+      background-image: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.16) 0px,
+        rgba(0, 0, 0, 0.16) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    /* 4. LIVRES : Bibliothèque */
+    body.theme-livres {
+      background-color: #f6f1e7;
+      background-image: linear-gradient(180deg, #faf6ee 0%, #efe7d6 100%);
+      color: #261C15;
+    }
+
+    .font-library {
+      font-family: var(--font-serif);
+    }
+
+    /* 5. BD : Ligne Claire / Tintin */
+    body.theme-bd {
+      background-color: #fafaf7;
+      background-image: radial-gradient(#d4d4d8 1px, transparent 1px);
+      background-size: 18px 18px;
+      color: #18181b;
+    }
+
+    .font-comic {
+      font-family: var(--font-comic);
+    }
+
+    .ligne-claire-card {
+      border: 2px solid #18181b;
+      box-shadow: 4px 4px 0px #18181b;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .ligne-claire-card:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0px #18181b;
+    }
+
+    @keyframes pulseSlot {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+    .animate-slot {
+      animation: pulseSlot 0.25s ease-in-out infinite;
+    }

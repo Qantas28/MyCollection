@@ -5,14 +5,33 @@ films, TV series, comics and books.
 
 ## Run locally
 
-Open `index.html` directly in a browser, or serve the folder with a local static
-server.
+Build the local Tailwind stylesheet, then start the local server:
 
 ```powershell
-python -m http.server 8000
+npm.cmd run build
+npm.cmd run serve
 ```
 
-Then open `http://localhost:8000`.
+Open `http://127.0.0.1:8000`. The server only listens on your computer. When
+you change Tailwind utility classes, run the build command again.
+
+## Tests
+
+Install Node.js 20 or newer, then run:
+
+```powershell
+npm.cmd test
+```
+
+The tests use Node.js built-in tools; no extra packages need to be installed.
+
+## Use on a phone
+
+The app shell can be installed from a supported mobile browser and its local
+interface files are cached for offline use. Publishing over HTTPS is required
+for installation on a phone. Collection data stays in that browser and does not
+sync to other devices; TMDB, OpenLibrary and web fonts still need an internet
+connection.
 
 ## Data
 
