@@ -647,9 +647,9 @@
        ========================================================================= */
     function renderHomeView(container) {
       container.innerHTML = `
-        <div class="w-full flex flex-col items-center justify-center gap-7">
+        <div class="home-shell w-full flex flex-col items-center justify-center gap-7">
           <div class="flex flex-col items-center gap-2.5">
-            <div class="w-14 h-14 rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-sm">
+            <div class="brand-mark w-16 h-16 rounded-2xl flex items-center justify-center">
               <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="4" width="7" height="16" rx="1.5"></rect>
                 <rect x="14" y="4" width="7" height="10" rx="1.5"></rect>
@@ -657,11 +657,12 @@
               </svg>
             </div>
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">MyCollection</h1>
+            <p class="home-subtitle text-sm">Films, séries, BD et livres : tout ce que tu aimes, au même endroit.</p>
           </div>
 
-          <div class="w-full max-w-md aspect-square bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 grid grid-cols-2 grid-rows-2 gap-3 sm:gap-4">
+          <div class="home-grid w-full max-w-md aspect-square rounded-3xl border border-white/80 p-4 sm:p-5 grid grid-cols-2 grid-rows-2 gap-3 sm:gap-4">
             ${UNIVERSE_TABS.map(u => `
-              <button type="button" onclick="switchTab('${u.id}')" class="rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-all flex flex-col items-center justify-center gap-2 p-4 group active:scale-[0.98]">
+              <button type="button" onclick="switchTab('${u.id}')" class="home-universe-card rounded-2xl border border-white/80 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-all flex flex-col items-center justify-center gap-2 p-3 sm:p-4 group active:scale-[0.98]">
                 <span class="text-3xl sm:text-4xl transition-transform group-hover:scale-110">${u.icon}</span>
                 <span class="text-base sm:text-lg font-bold tracking-tight">${u.label}</span>
               </button>
@@ -729,7 +730,7 @@
 
       if (category === 'films') {
         banner = `
-          <div class="rounded-2xl p-5 sm:p-6 bg-[#071440] border-2 border-[#facc15] shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="glass-panel glass-hero rounded-2xl p-5 sm:p-6 bg-[#071440] border-2 border-[#facc15] shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <span class="inline-block px-2.5 py-0.5 rounded bg-[#facc15] text-[#0b1e5b] text-[11px] font-extrabold uppercase tracking-widest mb-1">
                 BLOCKBUSTER • ${catItems.length} FILM(S)
@@ -742,7 +743,7 @@
           </div>
         `;
         filterBar = `
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 bg-[#081749]/90 p-3.5 rounded-2xl border border-[#facc15]/25">
+          <div class="glass-panel grid grid-cols-1 md:grid-cols-12 gap-3 bg-[#081749]/90 p-3.5 rounded-2xl border border-[#facc15]/25">
             <div class="md:col-span-5">
               <input type="text" value="${escapeHtml(filterState.search)}" onchange="filterState.search=this.value;renderUniverseView(document.getElementById('main-container'),'films')" placeholder="Rechercher un film, réalisateur, acteur, saga..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#0D2B78] border border-blue-400/30 text-white placeholder-blue-300/60 text-sm focus:outline-none focus:border-[#facc15]" />
             </div>
@@ -760,7 +761,7 @@
         `;
       } else if (category === 'series') {
         banner = `
-          <div class="tv-bezel p-5 sm:p-6 bg-[#2a211c] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="glass-panel glass-hero tv-bezel p-5 sm:p-6 bg-[#2a211c] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <span class="text-xs font-semibold uppercase tracking-widest text-amber-400">Télé Rétro • ${catItems.length} Série(s)</span>
               <h1 class="text-2xl sm:text-3xl font-bold text-amber-100 mt-1">Séries</h1>
@@ -771,7 +772,7 @@
           </div>
         `;
         filterBar = `
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 bg-[#2a211c] p-3.5 rounded-2xl border border-amber-700/35">
+          <div class="glass-panel grid grid-cols-1 md:grid-cols-12 gap-3 bg-[#2a211c] p-3.5 rounded-2xl border border-amber-700/35">
             <div class="md:col-span-7">
               <input type="text" value="${escapeHtml(filterState.search)}" onchange="filterState.search=this.value;renderUniverseView(document.getElementById('main-container'),'series')" placeholder="Rechercher une série, créateur..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#1D1815] border border-amber-700/40 text-amber-50 placeholder-amber-200/40 text-sm focus:outline-none" />
             </div>
@@ -780,7 +781,7 @@
         `;
       } else if (category === 'livres') {
         banner = `
-          <div class="rounded-2xl p-5 sm:p-6 bg-[#faf6ee] border border-[#D8C9B4] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="glass-panel glass-hero rounded-2xl p-5 sm:p-6 bg-[#faf6ee] border border-[#D8C9B4] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <span class="text-xs font-semibold uppercase tracking-widest text-[#5c2323]">Bibliothèque • ${catItems.length} Livre(s)</span>
               <h1 class="text-2xl sm:text-3xl font-bold font-library text-[#261C15] mt-1">Livres</h1>
@@ -791,7 +792,7 @@
           </div>
         `;
         filterBar = `
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 bg-[#faf6ee] p-3.5 rounded-2xl border border-[#D8C9B4]">
+          <div class="glass-panel grid grid-cols-1 md:grid-cols-12 gap-3 bg-[#faf6ee] p-3.5 rounded-2xl border border-[#D8C9B4]">
             <div class="md:col-span-7">
               <input type="text" value="${escapeHtml(filterState.search)}" onchange="filterState.search=this.value;renderUniverseView(document.getElementById('main-container'),'livres')" placeholder="Rechercher un livre, auteur, édition..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#f6f1e7] border border-[#D6C7B2] text-[#261C15] placeholder-[#8A7560] text-sm focus:outline-none" />
             </div>
@@ -800,7 +801,7 @@
         `;
       } else {
         banner = `
-          <div class="ligne-claire-card rounded-2xl p-5 sm:p-6 bg-[#0284c7] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="glass-panel glass-hero ligne-claire-card rounded-2xl p-5 sm:p-6 bg-[#0284c7] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <span class="inline-block px-2.5 py-0.5 rounded bg-[#eab308] text-[#18181b] border border-[#18181b] text-xs font-extrabold uppercase tracking-wider mb-1">
                 LIGNE CLAIRE • ${catItems.length} BD
@@ -813,7 +814,7 @@
           </div>
         `;
         filterBar = `
-          <div class="ligne-claire-card grid grid-cols-1 md:grid-cols-12 gap-3 bg-white p-3.5 rounded-2xl">
+          <div class="glass-panel ligne-claire-card grid grid-cols-1 md:grid-cols-12 gap-3 bg-white p-3.5 rounded-2xl">
             <div class="md:col-span-8">
               <input type="text" value="${escapeHtml(filterState.search)}" onchange="filterState.search=this.value;renderUniverseView(document.getElementById('main-container'),'bd')" placeholder="Rechercher une BD, série, auteur..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border-2 border-[#18181b] text-[#18181b] text-sm font-medium focus:outline-none" />
             </div>
@@ -910,7 +911,7 @@
           : `<span class="px-2 py-0.5 rounded-full font-bold bg-white/10 text-blue-200">À voir</span>`;
 
         return `
-          <article onclick="openDetailModal('${item.id}')" class="group cursor-pointer rounded-2xl bg-[#081A4F] overflow-hidden flex flex-col transition-transform hover:-translate-y-1 ${borderCls}">
+          <article onclick="openDetailModal('${item.id}')" class="collection-card group cursor-pointer rounded-2xl bg-[#081A4F] overflow-hidden flex flex-col transition-transform hover:-translate-y-1 ${borderCls}">
             <div class="relative aspect-[2/3] w-full overflow-hidden" style="background: linear-gradient(150deg, ${item.color || '#1e3a8a'}, #060e2e);">
               ${item.poster
                 ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="w-full h-full object-cover" />`
@@ -954,7 +955,7 @@
           : (item.status === 'in_progress' ? 'bg-amber-500/25 text-amber-200' : 'bg-white/10 text-amber-200/80');
 
         return `
-          <article onclick="openDetailModal('${item.id}')" class="tv-bezel cursor-pointer bg-[#2a211c] overflow-hidden flex flex-col transition-transform hover:-translate-y-1">
+          <article onclick="openDetailModal('${item.id}')" class="collection-card tv-bezel cursor-pointer bg-[#2a211c] overflow-hidden flex flex-col transition-transform hover:-translate-y-1">
             <div class="relative aspect-[4/3] w-full p-3.5 flex flex-col justify-between overflow-hidden" style="background: radial-gradient(circle at 30% 20%, ${item.color || '#44403C'}, #171412);">
               <div class="absolute inset-0 tv-scanlines pointer-events-none z-10"></div>
               ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover opacity-45" />` : ''}
@@ -985,7 +986,7 @@
           : (item.status === 'in_progress' ? 'bg-[#5c2323] text-[#faf6ee]' : 'bg-[#EBE1D1] text-[#5C4938]');
 
         return `
-          <article onclick="openDetailModal('${item.id}')" class="cursor-pointer rounded-2xl bg-[#faf6ee] border border-[#D8C9B4] shadow-xs hover:shadow-md overflow-hidden flex flex-col transition-all hover:-translate-y-1">
+          <article onclick="openDetailModal('${item.id}')" class="collection-card cursor-pointer rounded-2xl bg-[#faf6ee] border border-[#D8C9B4] shadow-xs hover:shadow-md overflow-hidden flex flex-col transition-all hover:-translate-y-1">
             <div class="relative aspect-[3/4] w-full p-4 flex flex-col justify-between border-b border-[#E5D9C5] overflow-hidden" style="background: linear-gradient(160deg, ${item.color || '#5c2323'}, #231911);">
               ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover opacity-35" />` : ''}
               <span class="relative z-10 text-[10px] uppercase tracking-widest text-[#E8DCC8]/85 font-semibold">${item.year}</span>
@@ -1008,7 +1009,7 @@
       // BD (Ligne claire / Tintin)
       const isRead = item.status === 'done';
       return `
-        <article onclick="openDetailModal('${item.id}')" class="ligne-claire-card cursor-pointer rounded-2xl bg-white overflow-hidden flex flex-col">
+        <article onclick="openDetailModal('${item.id}')" class="collection-card ligne-claire-card cursor-pointer rounded-2xl bg-white overflow-hidden flex flex-col">
           <div class="relative aspect-[3/4] w-full p-3.5 flex flex-col justify-between border-b-2 border-[#18181b] overflow-hidden" style="background-color: ${item.color || '#eab308'};">
             ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover" />` : ''}
             <div class="relative z-10 flex items-center justify-between">
@@ -1092,7 +1093,7 @@
 
       container.innerHTML = `
         <div class="max-w-5xl mx-auto space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200">
+          <div class="glass-panel flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200">
             <h1 class="text-2xl font-bold text-slate-900">Statistiques</h1>
             <div class="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl">
               ${UNIVERSE_TABS.map(u => `
@@ -1103,15 +1104,15 @@
 
           <!-- Compteurs globaux -->
           <div class="grid grid-cols-3 gap-3 sm:gap-4">
-            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
+            <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
               <p class="text-xs font-semibold text-slate-500">Total collection</p>
               <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">${totalCount}</p>
             </div>
-            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
+            <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
               <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Déjà vus' : 'Lus'}</p>
               <p class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">${doneCount}</p>
             </div>
-            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
+            <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
               <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Total visionnages' : 'Total lectures'}</p>
               <p class="text-2xl sm:text-3xl font-extrabold text-blue-700 mt-1">${totalViewsCount}</p>
             </div>
@@ -1119,7 +1120,7 @@
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <!-- Supports (fiches individuelles hors coffrets) -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div class="glass-panel bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Supports (fiches individuelles)</h2>
               ${supports.map(s => `
                 <div>
@@ -1134,7 +1135,7 @@
             </div>
 
             <!-- Top 5 Genres -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div class="glass-panel bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Top 5 Genres</h2>
               ${top5Gens.length ? top5Gens.map(([g, c], idx) => `
                 <div class="flex items-center justify-between text-sm py-1 border-b border-slate-100 last:border-0">
@@ -1145,7 +1146,7 @@
             </div>
 
             <!-- Top 10 Réalisateurs / Auteurs -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div class="glass-panel bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Top 10 ${statsCategory === 'films' ? 'Réalisateurs' : (statsCategory === 'series' ? 'Créateurs' : 'Auteurs')}</h2>
               ${top10Dirs.length ? top10Dirs.map(([d, c], idx) => `
                 <div class="flex items-center justify-between text-sm py-1 border-b border-slate-100 last:border-0">
@@ -1156,7 +1157,7 @@
             </div>
 
             <!-- Top 10 Acteurs -->
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div class="glass-panel bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Top 10 Acteurs</h2>
               ${top10Acts.length ? top10Acts.map(([a, c], idx) => `
                 <div class="flex items-center justify-between text-sm py-1 border-b border-slate-100 last:border-0">
@@ -1200,7 +1201,7 @@
 
       container.innerHTML = `
         <div class="max-w-xl mx-auto space-y-6">
-          <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-5">
+          <div class="glass-panel bg-white p-6 rounded-2xl border border-slate-200 space-y-5">
             <h1 class="text-2xl font-bold text-slate-900">Hasard</h1>
 
             <div class="grid grid-cols-4 gap-2">
@@ -1226,7 +1227,7 @@
 
           <div id="random-box">
             ${randomResult ? `
-              <div class="bg-white rounded-2xl border-2 border-slate-900 p-5 space-y-3 shadow-sm">
+              <div class="glass-panel bg-white rounded-2xl border-2 border-slate-900 p-5 space-y-3 shadow-sm">
                 ${randomSagaNotice ? `<p class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">${escapeHtml(randomSagaNotice)}</p>` : ''}
                 <p class="text-xs font-semibold text-slate-400">${randomResult.year} • ${escapeHtml(randomResult.creator)}</p>
                 <h2 class="text-xl font-bold text-slate-900">${escapeHtml(randomResult.title)}</h2>
