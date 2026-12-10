@@ -524,6 +524,20 @@ test('all collection cards share the collectible layout and keep category detail
   assert.ok(!standardFilmHtml.includes('STEELBOOK'));
 });
 
+test('map indexes do not replace card detail handlers', () => {
+  const app = loadApp();
+  const html = app.renderCard({
+    id: 'second-card',
+    category: 'films',
+    title: 'Deuxième carte',
+    creator: 'Réalisateur test',
+    status: 'todo'
+  }, 1);
+
+  assert.ok(html.includes("onclick=\"openDetailModal('second-card')\""));
+  assert.ok(!html.includes('onclick="1"'));
+});
+
 test('the PWA manifest provides install metadata and icons', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(projectRoot, 'manifest.webmanifest'), 'utf8'));
 

@@ -1124,7 +1124,9 @@
       const cardStyle = CARD_STYLES[item.category];
       if (!cardStyle) throw new Error(`Catégorie de fiche inconnue : ${item.category}`);
 
-      const cardClickHandler = clickHandler || `openDetailModal('${item.id}')`;
+      const cardClickHandler = typeof clickHandler === 'string'
+        ? clickHandler
+        : `openDetailModal('${item.id}')`;
       const titleInitial = getTitleInitial(item.title);
       const creatorInitial = getCreatorInitial(item.creator);
       const isMedia = item.category === 'films' || item.category === 'series';
