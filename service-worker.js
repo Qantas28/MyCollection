@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mycollection-shell-v21';
+const CACHE_NAME = 'mycollection-shell-v22';
 const APP_SHELL = [
   './',
   './index.html',
@@ -36,6 +36,14 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || requestUrl.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(request).then(cached => cached || fetch(request))
+    fetch(request)
+      .then(response => {
+        if (!response.ok) return response;
+        return caches.open(CACHE_NAME).then(cache => {
+          cache.put(request, response.clone());
+          return response;
+        });
+      })
+      .catch(() => caches.match(request))
   );
 });

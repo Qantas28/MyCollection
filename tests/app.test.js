@@ -26,24 +26,31 @@ function loadApp(fetchImplementation = async () => {
   return context;
 }
 
-function loadServiceWorker() {
+function loadServiceWorker(fetchImplementation = async () => {
+  throw new Error('Unexpected network request in test.');
+}, cacheMatch = async () => undefined) {
   const listeners = new Map();
   const cachedAssets = [];
+  const cachedResponses = [];
   const context = {
     URL,
+    fetch: fetchImplementation,
     caches: {
       open: async () => ({
-        addAll: async assets => cachedAssets.push(...assets)
-      })
+        addAll: async assets => cachedAssets.push(...assets),
+        put: async (request, response) => cachedResponses.push({ request, response })
+      }),
+      match: cacheMatch
     },
     self: {
       addEventListener: (name, listener) => listeners.set(name, listener),
-      skipWaiting: async () => {}
+      skipWaiting: async () => {},
+      location: { origin: 'https://example.com' }
     }
   };
   vm.createContext(context);
   vm.runInContext(serviceWorkerSource, context, { filename: 'service-worker.js' });
-  return { listeners, cachedAssets };
+  return { listeners, cachedAssets, cachedResponses };
 }
 
 test('an empty saved collection stays empty and missing data gets the examples', () => {
@@ -545,6 +552,35 @@ test('the service worker caches the local app shell during installation', async 
     const relativePath = asset === './' ? 'index.html' : asset.slice(2);
     assert.ok(fs.existsSync(path.join(projectRoot, relativePath)), `${asset} should exist`);
   }
+});
+
+test('the service worker refreshes app files from the network and falls back to cache', async () => {
+  const networkResponse = {
+    ok: true,
+    clone() { return this; }
+  };
+  const serviceWorker = loadServiceWorker(async () => networkResponse);
+  let responsePromise;
+
+  serviceWorker.listeners.get('fetch')({
+    request: { method: 'GET', url: 'https://example.com/app.js' },
+    respondWith: promise => { responsePromise = promise; }
+  });
+
+  assert.equal(await responsePromise, networkResponse);
+  assert.equal(serviceWorker.cachedResponses.length, 1);
+
+  const cachedResponse = {};
+  const fallbackWorker = loadServiceWorker(
+    async () => { throw new Error('offline'); },
+    async () => cachedResponse
+  );
+  fallbackWorker.listeners.get('fetch')({
+    request: { method: 'GET', url: 'https://example.com/app.js' },
+    respondWith: promise => { responsePromise = promise; }
+  });
+
+  assert.equal(await responsePromise, cachedResponse);
 });
 
 test('import normalization rejects invalid collections and duplicate identifiers', () => {
