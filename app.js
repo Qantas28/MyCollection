@@ -582,7 +582,7 @@
       }, { passive: true });
     }
 
-    function switchTab(tab) {
+    function switchTab(tab, preserveScroll = false) {
       currentTab = tab;
       filterState.search = '';
       filterState.statusFilter = 'all';
@@ -615,7 +615,7 @@
       } else if (tab === 'hasard') {
         renderRandomView(main);
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (!preserveScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function applyThemeForTab(tab) {
@@ -1051,6 +1051,9 @@
       const rewatchAction = item.category === 'films'
         ? `<button type="button" onclick="event.stopPropagation();quickRewatch('${item.id}')" title="Ajouter un revisionnage" aria-label="Ajouter un revisionnage" class="tcg-rewatch-action">+1</button>`
         : '';
+      const posterWash = item.poster
+        ? `<div class="tcg-poster-wash" aria-hidden="true"><img src="${escapeHtml(item.poster)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" /></div>`
+        : '';
       const steelbookClass = item.category === 'films' && item.steelbook
         ? ' tcg-card-steelbook'
         : '';
@@ -1059,8 +1062,9 @@
         : '';
 
       return `
-        <article onclick="openDetailModal('${item.id}')" class="collection-card tcg-card${steelbookClass} cursor-pointer" style="--tcg-accent:${accent}">
+        <article onclick="openDetailModal('${item.id}')" class="collection-card tcg-card tcg-card-${item.category}${steelbookClass} cursor-pointer" style="--tcg-accent:${accent}">
           <div class="tcg-card-face">
+            ${posterWash}
             <div class="tcg-card-heading">
               <span class="tcg-type-badge"><span aria-hidden="true">${cardStyle.icon}</span>${cardStyle.label}</span>
               <span class="tcg-card-year">${escapeHtml(item.year || '—')}</span>
@@ -1769,6 +1773,7 @@
     function handleFormSubmit(e) {
       e.preventDefault();
       const id = document.getElementById('field-id').value;
+      const scrollPosition = window.scrollY;
       const category = document.getElementById('field-category').value;
       const isBoxset = document.getElementById('field-isBoxset').checked;
       const status = document.getElementById('field-status').value;
@@ -1817,7 +1822,8 @@
 
       saveItems();
       closeFormModal();
-      switchTab(currentTab === 'accueil' ? category : currentTab);
+      switchTab(currentTab === 'accueil' ? category : currentTab, Boolean(id));
+      if (id) window.scrollTo(0, scrollPosition);
       showToast(`« ${entry.title} » enregistré.`);
     }
 

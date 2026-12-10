@@ -320,6 +320,7 @@
     .tcg-card-face {
       position: relative;
       z-index: 1;
+      isolation: isolate;
       display: flex;
       flex-direction: column;
       gap: 0.4rem;
@@ -331,6 +332,35 @@
       border-radius: 0.82rem;
       background: linear-gradient(160deg, #26354d 0%, #111827 56%, #0b1220 100%);
       color: #f8fafc;
+    }
+
+    .tcg-poster-wash {
+      position: absolute;
+      inset: -12px;
+      z-index: 0;
+      overflow: hidden;
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .tcg-poster-wash::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.38), rgba(15, 23, 42, 0.9));
+    }
+
+    .tcg-poster-wash img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: blur(16px) saturate(1.7);
+      transform: scale(1.16);
+    }
+
+    .tcg-card-face > :not(.tcg-poster-wash) {
+      position: relative;
+      z-index: 1;
     }
 
     .tcg-card-heading,
@@ -389,6 +419,10 @@
       border-radius: 0.65rem;
       background: #0f172a;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(15, 23, 42, 0.6);
+    }
+
+    .tcg-card-films .tcg-art-window {
+      aspect-ratio: 0.84 / 1;
     }
 
     .tcg-art-image,

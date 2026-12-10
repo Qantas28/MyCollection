@@ -116,6 +116,61 @@ test('opening the form resets both modal and form scroll positions', () => {
   assert.equal(additionalDetails.open, false);
 });
 
+test('saving an edited item preserves the collection scroll position', () => {
+  const app = loadApp();
+  const fields = new Map();
+  const addField = (id, value = '', checked = false) => fields.set(id, { value, checked });
+  [
+    'field-id',
+    'field-category',
+    'field-isBoxset',
+    'field-status',
+    'field-saga',
+    'field-group-by-saga',
+    'field-title',
+    'field-year',
+    'field-creator',
+    'field-actors',
+    'field-genres',
+    'field-metric',
+    'field-sagaOrder',
+    'field-nationality',
+    'field-barcode',
+    'field-synopsis',
+    'field-videoFormat',
+    'field-steelbook',
+    'field-boxsetName',
+    'field-editionLabel',
+    'field-rewatches',
+    'field-color',
+    'field-poster'
+  ].forEach(id => addField(id));
+  addField('field-id', 'film-to-edit');
+  addField('field-category', 'films');
+  addField('field-status', 'done');
+  addField('field-title', 'Film modifié');
+  addField('field-year', '2022');
+  addField('field-creator', 'Réalisateur');
+  addField('field-metric', '120');
+  addField('field-videoFormat', 'BR');
+  addField('field-color', '#0b1e5b');
+  app.document = { getElementById: id => fields.get(id) };
+  app.window.scrollY = 640;
+  app.window.scrollTo = (x, y) => { app.window.scrollY = typeof x === 'object' ? x.top : y; };
+  app.switchTab = (tab, preserveScroll) => {
+    if (!preserveScroll) app.window.scrollTo(0, 0);
+  };
+  app.saveItems = () => {};
+  app.closeFormModal = () => {};
+  app.showToast = () => {};
+  vm.runInContext(`items = [{ id: 'film-to-edit', category: 'films', title: 'Ancien titre' }]; currentTab = 'films';`, app);
+
+  app.handleFormSubmit({ preventDefault: () => {} });
+
+  assert.equal(app.window.scrollY, 640);
+  assert.equal(vm.runInContext('items[0].title', app), 'Film modifié');
+});
+
 test('saga, editions and viewing history stay outside optional form details', () => {
   const detailsStart = indexSource.indexOf('<details id="form-details"');
   const detailsEnd = indexSource.indexOf('</details>', detailsStart);
@@ -293,6 +348,7 @@ test('all collection cards share the collectible layout and keep category detail
     });
 
     assert.ok(html.includes('tcg-card-face'));
+    assert.ok(html.includes(`tcg-card-${item.category}`));
     assert.ok(html.includes(item.label));
     assert.ok(html.includes(item.title));
     assert.ok(html.includes('tcg-art-placeholder'));
@@ -320,6 +376,14 @@ test('all collection cards share the collectible layout and keep category detail
     rewatches: 2
   });
   assert.ok(bookHtml.includes('2 relectures supplémentaires'));
+
+  const posterHtml = app.renderCard({
+    category: 'films',
+    title: 'Film avec affiche',
+    status: 'todo',
+    poster: 'https://images.example.test/poster.jpg'
+  });
+  assert.ok(posterHtml.includes('class="tcg-poster-wash"'));
 
   const steelbookHtml = app.renderCard({
     category: 'films',
