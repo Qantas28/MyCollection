@@ -294,7 +294,7 @@
       <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
         <div>
           <h3 class="text-lg font-bold text-slate-900">Recherche TMDB</h3>
-          <p class="text-xs text-slate-500">Clé API mémorisée dans le navigateur et suggestions en direct dès la frappe.</p>
+          <p class="text-xs text-slate-500">Recherchez un titre ou un réalisateur, puis ajoutez un ou plusieurs films.</p>
         </div>
         <button type="button" onclick="closeTmdbModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70">✕</button>
       </div>
@@ -315,11 +315,15 @@
         </div>
 
         <div class="flex flex-col sm:flex-row gap-2">
+          <select id="tmdb-search-mode" onchange="onModalTmdbModeChange()" aria-label="Mode de recherche TMDB" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold">
+            <option value="title">Par titre</option>
+            <option value="director">Par réalisateur</option>
+          </select>
           <select id="tmdb-media-type" onchange="onModalTmdbInputChange()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold">
             <option value="movie">Films</option>
             <option value="tv">Séries</option>
           </select>
-          <input type="text" id="tmdb-search-query" oninput="onModalTmdbInputChange()" onkeydown="if(event.key==='Enter'){event.preventDefault();searchTmdbModalCatalog(true);}" placeholder="Commencez à taper (2 caractères minimum)..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          <input type="text" id="tmdb-search-query" oninput="onModalTmdbInputChange()" onkeydown="if(event.key==='Enter'){event.preventDefault();searchTmdbModalCatalog(true);}" placeholder="Commencez à taper un titre (2 caractères minimum)..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
         </div>
 
         <div id="tmdb-results" class="space-y-2">

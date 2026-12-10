@@ -378,12 +378,20 @@
     let items = [];
     let currentTab = 'accueil';
     let statsCategory = 'films';
-    let randomCategory = 'films';
-    let randomStatusFilter = 'todo'; // 'todo' | 'done' | 'all'
-    let randomResult = null;
+    let randomBoosterCategory = 'all';
+    let randomStatusFilter = 'all'; // 'todo' | 'done' | 'all'
+    let randomResults = [];
+    let randomIsSpinning = false;
+    let randomPackOpened = false;
+    let randomRevealedCount = 0;
     let formDatesTemp = [];
     let formTmdbDebounce = null;
     let modalTmdbDebounce = null;
+    let tmdbDirectorCandidates = new Map();
+    let tmdbDirectorFilmography = [];
+    let selectedTmdbDirector = null;
+    let selectedTmdbDirectorMovieIds = new Set();
+    let tmdbDirectorImportInProgress = false;
     let barcodeStream = null;
     let barcodeScanFrame = null;
 
@@ -413,6 +421,17 @@
       bd: { label: 'BD', icon: '💬', accent: '#7dd3fc', metricUnit: 'p.' },
       livres: { label: 'LIVRE', icon: '📚', accent: '#6ee7b7', metricUnit: 'p.' }
     };
+
+    const RANDOM_BOOSTER_SIZE = 4;
+
+    const RANDOM_BOOSTERS = [
+      { id: 'drame-romance', label: 'Drame / Romance', icon: '💞', accent: '#e879a9', genres: ['drame', 'romance'] },
+      { id: 'action-aventure', label: 'Action / Aventure', icon: '⚔️', accent: '#f97316', genres: ['action', 'aventure'] },
+      { id: 'comedie', label: 'Comédie', icon: '🎭', accent: '#eab308', genres: ['comedie'] },
+      { id: 'science-fantastique', label: 'Science-fiction / Fantastique', icon: '✨', accent: '#8b5cf6', genres: ['science fiction', 'sci fi', 'fantastique', 'fantasy'] },
+      { id: 'thriller-policier', label: 'Thriller / Policier', icon: '🕵️', accent: '#0f766e', genres: ['thriller', 'policier', 'crime', 'mystere', 'mystery', 'detective'] },
+      { id: 'all', label: 'Toutes catégories', icon: '🌈', accent: '#2563eb', genres: [] }
+    ];
 
     /* =========================================================================
        INITIALISATION & NORMALISATION DES DONNÉES
@@ -503,8 +522,10 @@
     function saveItems() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+        return true;
       } catch (_) {
         showToast('Erreur lors de la sauvegarde locale.');
+        return false;
       }
     }
 
@@ -996,7 +1017,9 @@
         `;
       }
 
-      container.innerHTML = `<div class="space-y-6">${banner}${filterBar}<div class="space-y-8">${gridHTML}</div></div>`;
+      const alphabetIndexHTML = renderAlphabetIndex([...filtered, ...sagaSortedItems]);
+      const alphabetIndexClass = alphabetIndexHTML ? ' has-alphabet-index' : '';
+      container.innerHTML = `<div class="space-y-6${alphabetIndexClass}">${banner}${filterBar}<div class="space-y-8">${gridHTML}</div>${alphabetIndexHTML}</div>`;
     }
 
     function renderStatusPills(category, doneLabel, todoLabel, includeInProgress = false) {
@@ -1022,10 +1045,39 @@
       }).join('');
     }
 
-    function renderCard(item) {
+    function getTitleInitial(title) {
+      const normalizedTitle = String(title || '')
+        .trim()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase();
+      const initial = normalizedTitle.charAt(0);
+      return /^[A-Z]$/.test(initial) ? initial : '';
+    }
+
+    function renderAlphabetIndex(collectionItems) {
+      const availableLetters = new Set(collectionItems.map(item => getTitleInitial(item.title)).filter(Boolean));
+      if (!availableLetters.size) return '';
+
+      const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => `
+        <button type="button" data-letter="${letter}" aria-label="Aller aux titres commençant par ${letter}" onclick="jumpToTitleLetter('${letter}')" ${availableLetters.has(letter) ? '' : 'disabled'}>
+          ${letter}
+        </button>
+      `).join('');
+      return `<nav id="alphabet-index" aria-label="Index alphabétique des titres">${buttons}</nav>`;
+    }
+
+    function jumpToTitleLetter(letter) {
+      const target = document.querySelector(`[data-title-initial="${letter}"]`);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function renderCard(item, clickHandler) {
       const cardStyle = CARD_STYLES[item.category];
       if (!cardStyle) throw new Error(`Catégorie de fiche inconnue : ${item.category}`);
 
+      const cardClickHandler = clickHandler || `openDetailModal('${item.id}')`;
+      const titleInitial = getTitleInitial(item.title);
       const isMedia = item.category === 'films' || item.category === 'series';
       const statusText = item.status === 'done'
         ? (isMedia ? 'Déjà vu' : 'Lu')
@@ -1057,19 +1109,15 @@
       const steelbookClass = item.category === 'films' && item.steelbook
         ? ' tcg-card-steelbook'
         : '';
-      const steelbookBadge = steelbookClass
-        ? '<span class="tcg-steelbook-label">✦ ÉDITION STEELBOOK</span>'
-        : '';
 
       return `
-        <article onclick="openDetailModal('${item.id}')" class="collection-card tcg-card tcg-card-${item.category}${steelbookClass} cursor-pointer" style="--tcg-accent:${accent}">
+        <article onclick="${cardClickHandler}" data-title-initial="${titleInitial}" class="collection-card tcg-card tcg-card-${item.category}${steelbookClass} cursor-pointer" style="--tcg-accent:${accent}">
           <div class="tcg-card-face">
             ${posterWash}
             <div class="tcg-card-heading">
               <span class="tcg-type-badge"><span aria-hidden="true">${cardStyle.icon}</span>${cardStyle.label}</span>
               <span class="tcg-card-year">${escapeHtml(item.year || '—')}</span>
             </div>
-            ${steelbookBadge}
             <h3 class="tcg-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</h3>
             <div class="tcg-art-window">
               ${item.poster
@@ -1257,89 +1305,194 @@
     /* =========================================================================
        7. HASARD : FILTRE DE STATUT UNIQUE, TIRAGE INDÉPENDANT DES SAGAS
        ========================================================================= */
+    function normalizeGenre(genre) {
+      return String(genre || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
     function getRandomPool() {
+      const booster = RANDOM_BOOSTERS.find(option => option.id === randomBoosterCategory);
+      if (!booster) throw new Error(`Booster inconnu : ${randomBoosterCategory}`);
+
       return items.filter(i => {
-        if (i.category !== randomCategory) return false;
+        if (i.category !== 'films') return false;
         if (randomStatusFilter === 'todo' && i.status === 'done') return false;
         if (randomStatusFilter === 'done' && i.status !== 'done') return false;
+        if (booster.genres.length) {
+          const matchesGenre = (i.genres || []).some(genre => {
+            const normalizedGenre = normalizeGenre(genre);
+            return booster.genres.some(term => ` ${normalizedGenre} `.includes(` ${term} `));
+          });
+          if (!matchesGenre) return false;
+        }
         return true;
       });
     }
 
     function renderRandomView(container) {
-      const isMedia = randomCategory === 'films' || randomCategory === 'series';
-      const statusOptions = isMedia
-        ? [
-            { id: 'todo', label: 'À voir' },
-            { id: 'done', label: 'Déjà vu' },
-            { id: 'all', label: 'Tous' }
-          ]
-        : [
-            { id: 'todo', label: 'À lire' },
-            { id: 'done', label: 'Lu' },
-            { id: 'all', label: 'Tous' }
-          ];
-
+      const booster = RANDOM_BOOSTERS.find(option => option.id === randomBoosterCategory);
+      if (!booster) throw new Error(`Booster inconnu : ${randomBoosterCategory}`);
       const pool = getRandomPool();
+      const boosterCardCount = Math.min(RANDOM_BOOSTER_SIZE, pool.length);
+      const boosterCardCountLabel = `${boosterCardCount} CARTE${boosterCardCount > 1 ? 'S' : ''} À DÉCOUVRIR`;
+      const statusOptions = [
+        { id: 'todo', label: 'À voir' },
+        { id: 'done', label: 'Déjà vu' },
+        { id: 'all', label: 'Tous' }
+      ];
+      const cardCount = randomResults.length;
+      const cardsBehindCount = randomRevealedCount === 0
+        ? Math.max(0, cardCount - 1)
+        : Math.max(0, cardCount - randomRevealedCount);
+      const visibleResult = randomRevealedCount ? randomResults[randomRevealedCount - 1] : null;
+      const canRevealNext = randomRevealedCount < cardCount;
 
       container.innerHTML = `
-        <div class="max-w-xl mx-auto space-y-6">
+        <div class="max-w-5xl mx-auto space-y-6">
           <div class="glass-panel bg-white p-6 rounded-2xl border border-slate-200 space-y-5">
-            <h1 class="text-2xl font-bold text-slate-900">Hasard</h1>
+            <div>
+              <h1 class="text-2xl font-bold text-slate-900">Ouvre un booster</h1>
+              <p class="mt-1 text-sm text-slate-500">Choisis un thème et découvre jusqu’à quatre films de ta collection.</p>
+            </div>
 
-            <div class="grid grid-cols-4 gap-2">
-              ${UNIVERSE_TABS.map(u => `
-                <button type="button" onclick="randomCategory='${u.id}';randomResult=null;renderRandomView(document.getElementById('main-container'))" class="py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${randomCategory === u.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}">${u.icon} ${u.label}</button>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label="Choisir un booster">
+              ${RANDOM_BOOSTERS.map(option => `
+                <button type="button" onclick="randomBoosterCategory='${option.id}';randomResults=[];randomPackOpened=false;randomRevealedCount=0;renderRandomView(document.getElementById('main-container'))" ${randomIsSpinning ? 'disabled' : ''} aria-pressed="${randomBoosterCategory === option.id}" class="booster-choice ${randomBoosterCategory === option.id ? 'booster-choice-selected' : ''}" style="--booster-accent:${option.accent}">
+                  <span aria-hidden="true">${option.icon}</span><span>${option.label}</span>
+                </button>
               `).join('')}
             </div>
 
-            <!-- Filtre de statut unique -->
             <div class="space-y-1.5">
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Filtre de statut</label>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">À inclure</label>
               <div class="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
                 ${statusOptions.map(opt => `
-                  <button type="button" onclick="randomStatusFilter='${opt.id}';randomResult=null;renderRandomView(document.getElementById('main-container'))" class="py-2 px-3 rounded-lg text-xs font-bold transition ${randomStatusFilter === opt.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">${opt.label}</button>
+                  <button type="button" onclick="randomStatusFilter='${opt.id}';randomResults=[];randomPackOpened=false;randomRevealedCount=0;renderRandomView(document.getElementById('main-container'))" ${randomIsSpinning ? 'disabled' : ''} class="py-2 px-3 rounded-lg text-xs font-bold transition ${randomStatusFilter === opt.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">${opt.label}</button>
                 `).join('')}
               </div>
             </div>
 
-            <button type="button" onclick="rollRandom()" class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
-              Tirer au sort (${pool.length})
-            </button>
           </div>
 
-          <div id="random-box">
-            ${randomResult ? `
-              <div class="glass-panel bg-white rounded-2xl border-2 border-slate-900 p-5 space-y-3 shadow-sm">
-                <p class="text-xs font-semibold text-slate-400">${randomResult.year} • ${escapeHtml(randomResult.creator)}</p>
-                <h2 class="text-xl font-bold text-slate-900">${escapeHtml(randomResult.title)}</h2>
-                ${randomResult.saga ? `<p class="text-xs font-bold text-blue-700">Saga : ${escapeHtml(randomResult.saga)}${randomResult.sagaOrder ? ' — Volet #' + randomResult.sagaOrder : ''}</p>` : ''}
-                ${randomResult.synopsis ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(randomResult.synopsis)}</p>` : ''}
-                <button type="button" onclick="openDetailModal('${randomResult.id}')" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white">
-                  Ouvrir la fiche
-                </button>
+          <div id="random-box" aria-live="polite">
+            ${randomIsSpinning ? `
+              <div class="booster-opening">
+                <div class="booster-pack booster-pack-opening" style="--booster-accent:${booster.accent}" aria-label="Ouverture du booster ${escapeHtml(booster.label)}">
+                  <span class="booster-pack-brand">MYCOLLECTION · TCG</span>
+                  <span class="booster-pack-icon" aria-hidden="true">${booster.icon}</span>
+                  <strong class="booster-pack-title">${escapeHtml(booster.label)}</strong>
+                  <span class="booster-pack-count">${boosterCardCountLabel}</span>
+                  <span class="booster-pack-seal" aria-hidden="true">✦</span>
+                  <span class="booster-pack-flap booster-pack-flap-left" aria-hidden="true"></span>
+                  <span class="booster-pack-flap booster-pack-flap-right" aria-hidden="true"></span>
+                  <span class="booster-pack-tear-line" aria-hidden="true"></span>
+                </div>
+                <p class="text-sm font-semibold text-slate-600">Le booster s’ouvre…</p>
               </div>
-            ` : ''}
+            ` : !randomPackOpened ? `
+              <div class="booster-opening">
+                <button type="button" class="booster-pack booster-pack-button" onclick="openRandomBooster()" aria-label="Ouvrir le booster ${escapeHtml(booster.label)} contenant ${boosterCardCount} cartes" style="--booster-accent:${booster.accent}">
+                  <span class="booster-pack-brand">MYCOLLECTION · TCG</span>
+                  <span class="booster-pack-icon" aria-hidden="true">${booster.icon}</span>
+                  <strong class="booster-pack-title">${escapeHtml(booster.label)}</strong>
+                  <span class="booster-pack-count">${boosterCardCountLabel}</span>
+                  <span class="booster-pack-seal" aria-hidden="true">✦</span>
+                </button>
+                <p class="text-sm font-semibold text-slate-600">Clique sur le booster pour l’ouvrir</p>
+              </div>
+            ` : `
+              <section class="space-y-4">
+                <div>
+                  <h2 class="text-lg font-bold text-slate-900">Booster ouvert · ${randomRevealedCount}/${randomResults.length} cartes révélées</h2>
+                  <p class="mt-1 text-sm text-slate-500">${randomRevealedCount === 0 ? 'Clique sur la carte visible pour révéler la première.' : canRevealNext ? 'Clique sur la carte visible pour révéler la suivante.' : 'Toutes les cartes du booster sont révélées.'}</p>
+                </div>
+                ${canRevealNext ? `
+                  <div class="booster-card-stack" aria-label="Pile de ${cardCount} cartes">
+                    ${Array.from({ length: cardsBehindCount }, (_, index) => {
+                      const depth = index + 1;
+                      const sideOffset = depth % 2 === 0 ? -4 : 4;
+                      const tilt = depth % 2 === 0 ? -2 : 2;
+                      return `<div class="booster-stack-layer" aria-hidden="true" style="--stack-offset:${depth * 6}px;--stack-side:${sideOffset}px;--stack-tilt:${tilt}deg;z-index:${cardsBehindCount - index}"></div>`;
+                    }).join('')}
+                    ${visibleResult ? `
+                      <div class="booster-stack-top-card booster-stack-flip booster-stack-flip-new">
+                        <div class="booster-stack-flip-inner">
+                          <div class="booster-stack-card-side booster-stack-card-back" aria-hidden="true">
+                            <span class="booster-card-back-logo">✦</span>
+                            <strong>MYCOLLECTION</strong>
+                          </div>
+                          <div class="booster-stack-card-side booster-stack-card-front">
+                            ${renderCard(visibleResult, 'revealNextRandomCard()')}
+                          </div>
+                        </div>
+                      </div>
+                    ` : `
+                      <button type="button" class="booster-stack-top-card booster-stack-top-back" onclick="revealNextRandomCard()" aria-label="Révéler la carte 1">
+                        <span class="booster-card-back-logo" aria-hidden="true">✦</span>
+                        <strong>MYCOLLECTION</strong>
+                        <span class="booster-card-back-hint">Cliquer pour révéler</span>
+                      </button>
+                    `}
+                  </div>
+                ` : `
+                  <div class="booster-revealed-grid" aria-label="${cardCount} cartes révélées">
+                    ${randomResults.map(item => renderCard(item)).join('')}
+                  </div>
+                `}
+                <button type="button" onclick="resetRandomBooster()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50">
+                  Ouvrir un autre booster
+                </button>
+              </section>
+            `}
           </div>
         </div>
       `;
     }
 
-    function rollRandom() {
+    function chooseRandomItems(pool, count = RANDOM_BOOSTER_SIZE) {
+      const shuffled = [...pool];
+      for (let index = shuffled.length - 1; index > 0; index--) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+      }
+      return shuffled.slice(0, count);
+    }
+
+    function openRandomBooster() {
+      if (randomIsSpinning) return;
       const pool = getRandomPool();
       if (!pool.length) {
-        showToast('Aucun titre disponible pour ce filtre.');
+        showToast('Aucun film disponible pour ce booster et ce filtre.');
         return;
       }
 
-      const box = document.getElementById('random-box');
-      if (box) box.classList.add('animate-slot');
-
+      randomResults = chooseRandomItems(pool);
+      randomRevealedCount = 0;
+      randomIsSpinning = true;
+      renderRandomView(document.getElementById('main-container'));
       setTimeout(() => {
-        if (box) box.classList.remove('animate-slot');
-        randomResult = pool[Math.floor(Math.random() * pool.length)];
-        renderRandomView(document.getElementById('main-container'));
-      }, 240);
+        randomIsSpinning = false;
+        randomPackOpened = true;
+        if (currentTab === 'hasard') renderRandomView(document.getElementById('main-container'));
+      }, 1100);
+    }
+
+    function revealNextRandomCard() {
+      if (!randomPackOpened || randomRevealedCount >= randomResults.length) return;
+      randomRevealedCount += 1;
+      if (currentTab === 'hasard') renderRandomView(document.getElementById('main-container'));
+    }
+
+    function resetRandomBooster() {
+      randomResults = [];
+      randomRevealedCount = 0;
+      randomPackOpened = false;
+      renderRandomView(document.getElementById('main-container'));
     }
 
     /* =========================================================================
@@ -1398,9 +1551,12 @@
     function openTmdbModal() {
       const key = localStorage.getItem(TMDB_KEY_STORAGE) || '';
       document.getElementById('tmdb-api-key').value = key;
+      document.getElementById('tmdb-search-mode').value = 'title';
       document.getElementById('tmdb-media-type').value = currentTab === 'series' ? 'tv' : 'movie';
       document.getElementById('tmdb-search-query').value = '';
       document.getElementById('tmdb-results').innerHTML = '<p class="text-xs text-slate-500">Commencez à taper un titre pour voir les suggestions TMDB apparaître automatiquement.</p>';
+      resetTmdbDirectorSearch();
+      updateModalTmdbSearchControls();
       refreshTmdbKeyUI();
       const m = document.getElementById('tmdb-modal');
       m.classList.remove('hidden');
@@ -1413,6 +1569,44 @@
       const m = document.getElementById('tmdb-modal');
       m.classList.add('hidden');
       m.classList.remove('flex');
+    }
+
+    function resetTmdbDirectorSearch() {
+      tmdbDirectorCandidates = new Map();
+      tmdbDirectorFilmography = [];
+      selectedTmdbDirector = null;
+      selectedTmdbDirectorMovieIds = new Set();
+    }
+
+    function updateModalTmdbSearchControls() {
+      const isDirectorSearch = document.getElementById('tmdb-search-mode').value === 'director';
+      const searchModeSelect = document.getElementById('tmdb-search-mode');
+      const mediaTypeSelect = document.getElementById('tmdb-media-type');
+      const queryInput = document.getElementById('tmdb-search-query');
+      searchModeSelect.disabled = tmdbDirectorImportInProgress;
+      mediaTypeSelect.classList.toggle('hidden', isDirectorSearch);
+      mediaTypeSelect.disabled = tmdbDirectorImportInProgress;
+      queryInput.disabled = tmdbDirectorImportInProgress;
+      queryInput.placeholder = isDirectorSearch
+        ? 'Commencez à taper un nom de réalisateur (2 caractères minimum)...'
+        : 'Commencez à taper un titre (2 caractères minimum)...';
+    }
+
+    function onModalTmdbModeChange() {
+      if (tmdbDirectorImportInProgress) return;
+      if (modalTmdbDebounce) clearTimeout(modalTmdbDebounce);
+      resetTmdbDirectorSearch();
+      updateModalTmdbSearchControls();
+
+      const query = document.getElementById('tmdb-search-query').value.trim();
+      const box = document.getElementById('tmdb-results');
+      if (query.length < 2) {
+        box.innerHTML = `<p class="text-xs text-slate-500">${document.getElementById('tmdb-search-mode').value === 'director' ? 'Commencez à taper un nom pour rechercher un réalisateur.' : 'Commencez à taper un titre pour voir les suggestions TMDB apparaître automatiquement.'}</p>`;
+        return;
+      }
+
+      box.innerHTML = '<p class="text-xs text-slate-500">Suggestions en cours...</p>';
+      modalTmdbDebounce = setTimeout(() => searchTmdbModalCatalog(false), 300);
     }
 
     async function fetchExternalJSON(url, serviceName, timeoutMs = 10000) {
@@ -1480,40 +1674,343 @@
     }
 
     function onModalTmdbInputChange() {
+      if (tmdbDirectorImportInProgress) return;
       if (modalTmdbDebounce) clearTimeout(modalTmdbDebounce);
       const q = document.getElementById('tmdb-search-query').value.trim();
+      const isDirectorSearch = document.getElementById('tmdb-search-mode').value === 'director';
       const box = document.getElementById('tmdb-results');
+      if (isDirectorSearch) resetTmdbDirectorSearch();
       if (q.length < 2) {
-        box.innerHTML = '<p class="text-xs text-slate-500">Tapez au moins 2 caractères pour afficher les suggestions.</p>';
+        box.innerHTML = `<p class="text-xs text-slate-500">${isDirectorSearch ? 'Tapez au moins 2 caractères pour rechercher un réalisateur.' : 'Tapez au moins 2 caractères pour afficher les suggestions.'}</p>`;
         return;
       }
       box.innerHTML = '<p class="text-xs text-slate-500">Suggestions en cours...</p>';
       modalTmdbDebounce = setTimeout(() => searchTmdbModalCatalog(false), 300);
     }
 
+    function renderTmdbDirectorSuggestionHTML(entry) {
+      const department = entry.known_for_department || 'Réalisateur';
+      const name = entry.name || 'Sans nom';
+      const profile = entry.profile_path
+        ? `https://image.tmdb.org/t/p/w185${entry.profile_path}`
+        : '';
+      return `
+        <button type="button" onclick="loadTmdbDirectorFilmography(${entry.id})" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/70 transition flex items-center gap-3 bg-white">
+          ${profile
+            ? `<img src="${escapeHtml(profile)}" alt="" class="w-10 h-14 object-cover rounded-lg shrink-0 bg-slate-100" />`
+            : '<span aria-hidden="true" class="w-10 h-14 rounded-lg bg-slate-200 flex items-center justify-center text-lg shrink-0">🎬</span>'
+          }
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-bold text-slate-900">${escapeHtml(name)}</span>
+            <span class="block text-[11px] text-slate-500">${escapeHtml(department)}</span>
+          </span>
+          <span aria-hidden="true" class="text-slate-400">›</span>
+        </button>
+      `;
+    }
+
     async function searchTmdbModalCatalog(immediate = false) {
       if (immediate && modalTmdbDebounce) clearTimeout(modalTmdbDebounce);
+      const searchMode = document.getElementById('tmdb-search-mode').value;
       const mediaType = document.getElementById('tmdb-media-type').value;
       const query = document.getElementById('tmdb-search-query').value.trim();
       const box = document.getElementById('tmdb-results');
       if (!query) {
-        box.innerHTML = '<p class="text-xs text-slate-500">Entrez un titre pour rechercher sur TMDB.</p>';
+        box.innerHTML = `<p class="text-xs text-slate-500">${searchMode === 'director' ? 'Entrez un nom pour rechercher un réalisateur sur TMDB.' : 'Entrez un titre pour rechercher sur TMDB.'}</p>`;
         return;
       }
       try {
-        const list = (await fetchTmdbSearch(mediaType, query)).slice(0, 8);
+        const list = (await fetchTmdbSearch(searchMode === 'director' ? 'person' : mediaType, query)).slice(0, 8);
         if (query !== document.getElementById('tmdb-search-query').value.trim()
+          || searchMode !== document.getElementById('tmdb-search-mode').value
           || mediaType !== document.getElementById('tmdb-media-type').value) return;
         if (!list.length) {
           box.innerHTML = '<p class="text-xs text-slate-500">Aucune suggestion trouvée.</p>';
           return;
         }
-        box.innerHTML = list.map(entry => renderSuggestionCardHTML(entry, mediaType, true)).join('');
+        if (searchMode === 'director') {
+          tmdbDirectorCandidates = new Map(list
+            .filter(entry => entry && Number.isInteger(entry.id) && entry.id > 0 && typeof entry.name === 'string')
+            .map(entry => [entry.id, entry]));
+          if (!tmdbDirectorCandidates.size) {
+            box.innerHTML = '<p class="text-xs text-slate-500">Aucun réalisateur trouvé.</p>';
+            return;
+          }
+          box.innerHTML = [...tmdbDirectorCandidates.values()].map(renderTmdbDirectorSuggestionHTML).join('');
+        } else {
+          box.innerHTML = list.map(entry => renderSuggestionCardHTML(entry, mediaType, true)).join('');
+        }
       } catch (err) {
         if (query !== document.getElementById('tmdb-search-query').value.trim()
+          || searchMode !== document.getElementById('tmdb-search-mode').value
           || mediaType !== document.getElementById('tmdb-media-type').value) return;
         box.innerHTML = `<p class="text-xs text-rose-600 font-semibold">${escapeHtml(err.message)}</p>`;
       }
+    }
+
+    function normalizeTmdbFilmTitle(title) {
+      return String(title || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]/gu, '');
+    }
+
+    function isTmdbFilmAlreadyCollected(movie, collection = items) {
+      const movieId = Number(movie.id);
+      const year = Number((movie.release_date || '').slice(0, 4)) || Number(movie.year);
+      const titles = [movie.title, movie.original_title]
+        .map(normalizeTmdbFilmTitle)
+        .filter(Boolean);
+
+      return collection.some(item => {
+        if (item.category !== 'films') return false;
+        if (Number(item.tmdbId) === movieId || item.id === `tmdb-${movieId}`) return true;
+        if (!year || Number(item.year) !== year) return false;
+        return titles.includes(normalizeTmdbFilmTitle(item.title));
+      });
+    }
+
+    function renderTmdbDirectorFilmography() {
+      const box = document.getElementById('tmdb-results');
+      if (!selectedTmdbDirector) return;
+      if (!tmdbDirectorFilmography.length) {
+        box.innerHTML = `
+          <button type="button" onclick="searchTmdbModalCatalog(true)" class="text-xs font-bold text-blue-700 hover:underline">← Retour aux réalisateurs</button>
+          <p class="text-sm text-slate-600">Aucun film réalisé trouvé pour ${escapeHtml(selectedTmdbDirector.name)}.</p>
+        `;
+        return;
+      }
+
+      const movieRows = tmdbDirectorFilmography.map(movie => {
+        const alreadyCollected = isTmdbFilmAlreadyCollected(movie);
+        const title = movie.title || movie.original_title || 'Sans titre';
+        const year = (movie.release_date || '').slice(0, 4) || 'Année inconnue';
+        const poster = movie.poster_path ? `https://image.tmdb.org/t/p/w185${movie.poster_path}` : '';
+        const checked = selectedTmdbDirectorMovieIds.has(movie.id);
+        return `
+          <label class="flex items-center gap-3 p-2.5 rounded-xl border ${alreadyCollected ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white hover:bg-blue-50/70'}">
+            <input type="checkbox" value="${movie.id}" ${checked ? 'checked' : ''} ${alreadyCollected || tmdbDirectorImportInProgress ? 'disabled' : ''} onchange="toggleTmdbDirectorMovie(${movie.id}, this.checked)" class="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            ${poster
+              ? `<img src="${escapeHtml(poster)}" alt="" class="w-10 h-14 object-cover rounded-lg shrink-0 bg-slate-100" />`
+              : '<span aria-hidden="true" class="w-10 h-14 rounded-lg bg-slate-200 flex items-center justify-center text-lg shrink-0">🎬</span>'
+            }
+            <span class="min-w-0 flex-1">
+              <span class="block text-xs sm:text-sm font-bold text-slate-900">${escapeHtml(title)}</span>
+              <span class="block text-[11px] text-slate-500">${escapeHtml(year)}</span>
+            </span>
+            ${alreadyCollected ? '<span class="text-[10px] font-bold text-emerald-700">Déjà dans la collection</span>' : ''}
+          </label>
+        `;
+      }).join('');
+
+      box.innerHTML = `
+        <button type="button" onclick="searchTmdbModalCatalog(true)" ${tmdbDirectorImportInProgress ? 'disabled' : ''} class="text-xs font-bold text-blue-700 hover:underline disabled:opacity-50">← Retour aux réalisateurs</button>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p class="text-sm font-bold text-slate-800">${escapeHtml(selectedTmdbDirector.name)} · ${tmdbDirectorFilmography.length} films réalisés</p>
+          <p id="tmdb-selected-count" class="text-xs font-semibold text-slate-500" aria-live="polite"></p>
+        </div>
+        <p id="tmdb-batch-feedback" class="text-xs font-semibold text-blue-800" role="status"></p>
+        <div class="max-h-80 overflow-y-auto space-y-1.5 pr-0.5">${movieRows}</div>
+        <button type="button" id="tmdb-add-selected" onclick="addSelectedTmdbDirectorMovies()" disabled class="w-full px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50 hover:bg-blue-700">
+          Ajouter la sélection
+        </button>
+      `;
+      updateTmdbSelectedMovieCount();
+    }
+
+    function updateTmdbSelectedMovieCount() {
+      const count = selectedTmdbDirectorMovieIds.size;
+      const countLabel = document.getElementById('tmdb-selected-count');
+      const addButton = document.getElementById('tmdb-add-selected');
+      if (countLabel) countLabel.textContent = `${count} film${count === 1 ? '' : 's'} sélectionné${count === 1 ? '' : 's'}`;
+      if (addButton) {
+        addButton.disabled = count === 0 || tmdbDirectorImportInProgress;
+        addButton.textContent = tmdbDirectorImportInProgress
+          ? 'Ajout en cours…'
+          : `Ajouter ${count ? `les ${count} films sélectionnés` : 'la sélection'}`;
+      }
+    }
+
+    function toggleTmdbDirectorMovie(movieId, isSelected) {
+      if (tmdbDirectorImportInProgress) return;
+      if (!tmdbDirectorFilmography.some(movie => movie.id === movieId)
+        || isTmdbFilmAlreadyCollected(tmdbDirectorFilmography.find(movie => movie.id === movieId))) return;
+      if (isSelected) selectedTmdbDirectorMovieIds.add(movieId);
+      else selectedTmdbDirectorMovieIds.delete(movieId);
+      updateTmdbSelectedMovieCount();
+    }
+
+    async function loadTmdbDirectorFilmography(personId) {
+      const person = tmdbDirectorCandidates.get(personId);
+      const box = document.getElementById('tmdb-results');
+      if (!person || document.getElementById('tmdb-search-mode').value !== 'director') {
+        box.innerHTML = '<p class="text-xs text-rose-600 font-semibold">Cette suggestion de réalisateur n’est plus disponible. Relancez la recherche.</p>';
+        return;
+      }
+
+      selectedTmdbDirector = person;
+      tmdbDirectorFilmography = [];
+      selectedTmdbDirectorMovieIds = new Set();
+      box.innerHTML = `<p class="text-xs text-slate-500">Chargement des films réalisés par ${escapeHtml(person.name)}…</p>`;
+
+      const apiKey = (localStorage.getItem(TMDB_KEY_STORAGE) || '').trim();
+      if (!apiKey) {
+        box.innerHTML = `
+          <button type="button" onclick="searchTmdbModalCatalog(true)" class="text-xs font-bold text-blue-700 hover:underline">← Retour aux réalisateurs</button>
+          <p class="text-xs text-rose-600 font-semibold">Veuillez enregistrer votre clé API TMDB pour charger la filmographie.</p>
+          <button type="button" onclick="loadTmdbDirectorFilmography(${personId})" class="text-xs font-bold text-blue-700 hover:underline">Réessayer</button>
+        `;
+        return;
+      }
+
+      try {
+        const credits = await fetchExternalJSON(
+          `https://api.themoviedb.org/3/person/${personId}/movie_credits?api_key=${encodeURIComponent(apiKey)}&language=fr-FR`,
+          'TMDB'
+        );
+        if (selectedTmdbDirector !== person) return;
+        if (!credits || !Array.isArray(credits.crew)) {
+          throw new Error('TMDB a renvoyé une filmographie inattendue.');
+        }
+
+        const uniqueMovies = new Map();
+        credits.crew
+          .filter(movie => movie.job === 'Director' && Number.isInteger(movie.id) && movie.id > 0)
+          .forEach(movie => {
+            if (!uniqueMovies.has(movie.id)) uniqueMovies.set(movie.id, movie);
+          });
+        tmdbDirectorFilmography = [...uniqueMovies.values()].sort((movieA, movieB) =>
+          (movieB.release_date || '').localeCompare(movieA.release_date || '')
+          || (movieA.title || '').localeCompare(movieB.title || '', 'fr')
+        );
+        renderTmdbDirectorFilmography();
+      } catch (error) {
+        if (selectedTmdbDirector !== person) return;
+        box.innerHTML = `
+          <button type="button" onclick="searchTmdbModalCatalog(true)" class="text-xs font-bold text-blue-700 hover:underline">← Retour aux réalisateurs</button>
+          <p class="text-xs text-rose-600 font-semibold">${escapeHtml(error.message)}</p>
+          <button type="button" onclick="loadTmdbDirectorFilmography(${personId})" class="text-xs font-bold text-blue-700 hover:underline">Réessayer</button>
+        `;
+      }
+    }
+
+    function createTmdbDirectorFilm(detail, directorName) {
+      if (!detail || typeof detail !== 'object' || !Number.isInteger(detail.id) || !detail.id) {
+        throw new Error('TMDB a renvoyé une fiche de film invalide.');
+      }
+      const title = detail.title || detail.original_title;
+      if (typeof title !== 'string' || !title.trim()) {
+        throw new Error('TMDB a renvoyé un film sans titre.');
+      }
+
+      const crew = (detail.credits && Array.isArray(detail.credits.crew)) ? detail.credits.crew : [];
+      const directors = [...new Set(crew.filter(member => member.job === 'Director' && member.name).map(member => member.name))];
+      if (!directors.some(name => name.toLowerCase() === directorName.toLowerCase())) directors.push(directorName);
+      const countries = (detail.production_countries || []).map(country => country.name).filter(Boolean);
+
+      return {
+        id: `tmdb-${detail.id}`,
+        tmdbId: detail.id,
+        category: 'films',
+        title: title.trim(),
+        year: parseInt((detail.release_date || '').slice(0, 4), 10) || 2024,
+        creator: directors.join(', '),
+        actors: (((detail.credits && detail.credits.cast) || []).slice(0, 5)).map(actor => actor.name).filter(Boolean),
+        genres: (detail.genres || []).map(genre => genre.name).filter(Boolean),
+        metric: detail.runtime || 120,
+        saga: '',
+        sagaOrder: null,
+        groupBySaga: false,
+        nationality: countries.join(' / '),
+        barcode: '',
+        synopsis: detail.overview || '',
+        videoFormat: 'BR',
+        steelbook: false,
+        isBoxset: false,
+        boxsetName: '',
+        editionLabel: '',
+        status: 'todo',
+        rewatches: 0,
+        dates: [],
+        color: '#0b1e5b',
+        poster: detail.poster_path ? `https://image.tmdb.org/t/p/w500${detail.poster_path}` : ''
+      };
+    }
+
+    async function addSelectedTmdbDirectorMovies() {
+      if (tmdbDirectorImportInProgress || !selectedTmdbDirector) return;
+      const directorName = selectedTmdbDirector.name;
+      const selectedMovies = tmdbDirectorFilmography
+        .filter(movie => selectedTmdbDirectorMovieIds.has(movie.id));
+      if (!selectedMovies.length) return;
+
+      const apiKey = (localStorage.getItem(TMDB_KEY_STORAGE) || '').trim();
+      if (!apiKey) {
+        showToast('Veuillez enregistrer votre clé API TMDB.');
+        return;
+      }
+
+      tmdbDirectorImportInProgress = true;
+      updateModalTmdbSearchControls();
+      renderTmdbDirectorFilmography();
+      const outcomes = [];
+      for (let index = 0; index < selectedMovies.length; index += 4) {
+        const batch = selectedMovies.slice(index, index + 4);
+        outcomes.push(...await Promise.allSettled(batch.map(async movie => {
+          if (isTmdbFilmAlreadyCollected(movie)) return { movie, duplicate: true };
+          const detail = await fetchExternalJSON(
+            `https://api.themoviedb.org/3/movie/${movie.id}?api_key=${encodeURIComponent(apiKey)}&language=fr-FR&append_to_response=credits`,
+            'TMDB'
+          );
+          return { movie, entry: createTmdbDirectorFilm(detail, directorName) };
+        })));
+      }
+
+      const added = [];
+      const failedMovieIds = new Set();
+      let duplicates = 0;
+      const failures = [];
+      outcomes.forEach((outcome, index) => {
+        const movie = selectedMovies[index];
+        if (outcome.status === 'rejected') {
+          failedMovieIds.add(movie.id);
+          failures.push(outcome.reason && outcome.reason.message ? outcome.reason.message : String(outcome.reason || 'Erreur inconnue'));
+          return;
+        }
+        if (outcome.value.duplicate || isTmdbFilmAlreadyCollected(outcome.value.entry, [...items, ...added])) {
+          duplicates += 1;
+          return;
+        }
+        added.push(outcome.value.entry);
+      });
+
+      if (added.length) {
+        const previousItems = items;
+        items = [...added, ...items];
+        if (!saveItems()) {
+          items = previousItems;
+          added.length = 0;
+          failures.push('La collection n’a pas pu être sauvegardée.');
+          selectedMovies
+            .filter(movie => !isTmdbFilmAlreadyCollected(movie))
+            .forEach(movie => failedMovieIds.add(movie.id));
+        } else {
+          switchTab('films');
+        }
+      }
+
+      tmdbDirectorImportInProgress = false;
+      updateModalTmdbSearchControls();
+      selectedTmdbDirectorMovieIds = failedMovieIds;
+      renderTmdbDirectorFilmography();
+      const feedback = document.getElementById('tmdb-batch-feedback');
+      const summary = `${added.length} film${added.length === 1 ? '' : 's'} ajouté${added.length === 1 ? '' : 's'}, ${duplicates} déjà présent${duplicates === 1 ? '' : 's'}${failures.length ? `, ${failures.length} erreur${failures.length === 1 ? '' : 's'} : ${failures[0]}` : ''}.`;
+      if (feedback) {
+        feedback.textContent = summary;
+        feedback.className = failures.length ? 'text-xs font-semibold text-rose-700' : 'text-xs font-semibold text-emerald-700';
+      }
+      showToast(summary);
     }
 
     function onFormTmdbInputChange() {

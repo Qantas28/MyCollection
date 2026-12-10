@@ -233,6 +233,34 @@ test('the saga sort groups every film alphabetically and keeps films without a s
   assert.ok(html.indexOf('Unselected Dune') < html.indexOf('Films hors saga'));
 });
 
+test('alphabet index jumps to available title initials and handles accents', () => {
+  const app = loadApp();
+  const films = [
+    { id: 'alpha', category: 'films', title: 'Alpha', creator: 'Director A', status: 'todo' },
+    { id: 'accent', category: 'films', title: 'Été', creator: 'Director B', status: 'todo' }
+  ];
+  vm.runInContext(`items = ${JSON.stringify(films)}; filterState.statusFilter = 'all'; filterState.filmSort = 'title_asc';`, app);
+  const container = { innerHTML: '' };
+  app.renderUniverseView(container, 'films');
+
+  assert.ok(container.innerHTML.includes('aria-label="Index alphabétique des titres"'));
+  assert.ok(container.innerHTML.includes('data-letter="A"'));
+  assert.ok(container.innerHTML.includes('data-letter="E"'));
+  assert.match(container.innerHTML, /data-letter="B"[^>]*disabled/);
+  assert.ok(container.innerHTML.includes('data-title-initial="E"'));
+
+  let scrollOptions;
+  app.document = {
+    querySelector: selector => {
+      assert.equal(selector, '[data-title-initial="E"]');
+      return { scrollIntoView: options => { scrollOptions = options; } };
+    }
+  };
+  app.jumpToTitleLetter('E');
+  assert.equal(scrollOptions.behavior, 'smooth');
+  assert.equal(scrollOptions.block, 'start');
+});
+
 test('swipe navigation follows all sections and stops at both ends', () => {
   const app = loadApp();
 
@@ -299,15 +327,102 @@ test('random picks retain the selected sequel instead of forcing the first saga 
     { id: 'saga-one', category: 'films', title: 'Premier opus', saga: 'Saga', sagaOrder: 1, status: 'todo' },
     { id: 'saga-two', category: 'films', title: 'Deuxième opus', saga: 'Saga', sagaOrder: 2, status: 'todo' }
   ];
-  const box = { classList: { add: () => {}, remove: () => {} } };
-  vm.runInContext(`items = ${JSON.stringify(sagaItems)}; randomCategory = 'films'; randomStatusFilter = 'all'; Math.random = () => 0.99;`, app);
-  app.document = { getElementById: () => box };
-  app.renderRandomView = () => {};
+  const container = { innerHTML: '' };
+  vm.runInContext(`items = ${JSON.stringify(sagaItems)}; randomBoosterCategory = 'all'; randomStatusFilter = 'all'; currentTab = 'hasard'; Math.random = () => 0.99;`, app);
+  app.document = { getElementById: () => container };
   app.setTimeout = callback => callback();
 
-  app.rollRandom();
+  app.openRandomBooster();
 
-  assert.equal(vm.runInContext('randomResult.title', app), 'Deuxième opus');
+  assert.ok(vm.runInContext('randomResults.some(item => item.title === "Deuxième opus")', app));
+  assert.equal(vm.runInContext('randomResults.length', app), 2);
+});
+
+test('booster opening stacks four cards and reveals them one at a time', () => {
+  const app = loadApp();
+  const randomItems = ['Alpha', 'Bravo', 'Charlie', 'Delta'].map((title, index) => ({
+    id: `item-${index}`,
+    category: 'films',
+    title,
+    status: 'todo'
+  }));
+  const container = { innerHTML: '' };
+  let finishSpin;
+  vm.runInContext(`items = ${JSON.stringify(randomItems)}; randomBoosterCategory = 'all'; randomStatusFilter = 'all'; currentTab = 'hasard';`, app);
+  app.document = { getElementById: () => container };
+  app.setTimeout = callback => { finishSpin = callback; };
+
+  app.renderRandomView(container);
+  assert.ok(container.innerHTML.includes('booster-pack-button'));
+  assert.ok(container.innerHTML.includes('onclick="openRandomBooster()"'));
+
+  app.openRandomBooster();
+  assert.equal(vm.runInContext('randomIsSpinning', app), true);
+  assert.ok(container.innerHTML.includes('booster-pack'));
+  assert.ok(container.innerHTML.includes('Ouverture du booster'));
+
+  finishSpin();
+  const resultIds = JSON.parse(vm.runInContext('JSON.stringify(randomResults.map(item => item.id))', app));
+  assert.equal(vm.runInContext('randomIsSpinning', app), false);
+  assert.equal(vm.runInContext('randomPackOpened', app), true);
+  assert.equal(vm.runInContext('randomRevealedCount', app), 0);
+  assert.equal(resultIds.length, 4);
+  assert.equal(new Set(resultIds).size, 4);
+  assert.equal((container.innerHTML.match(/class="booster-stack-layer"/g) || []).length, 3);
+  assert.ok(container.innerHTML.includes('class="booster-stack-top-card booster-stack-top-back"'));
+
+  app.revealNextRandomCard();
+  assert.equal(vm.runInContext('randomRevealedCount', app), 1);
+  assert.equal((container.innerHTML.match(/booster-stack-layer/g) || []).length, 3);
+  assert.equal((container.innerHTML.match(/booster-stack-flip-new/g) || []).length, 1);
+
+  app.revealNextRandomCard();
+  assert.equal(vm.runInContext('randomRevealedCount', app), 2);
+  assert.equal((container.innerHTML.match(/booster-stack-layer/g) || []).length, 2);
+
+  app.revealNextRandomCard();
+  assert.equal(vm.runInContext('randomRevealedCount', app), 3);
+  assert.equal((container.innerHTML.match(/booster-stack-layer/g) || []).length, 1);
+
+  app.revealNextRandomCard();
+  assert.equal(vm.runInContext('randomRevealedCount', app), 4);
+  assert.equal((container.innerHTML.match(/booster-stack-layer/g) || []).length, 0);
+  assert.ok(container.innerHTML.includes('class="booster-revealed-grid"'));
+  assert.equal((container.innerHTML.match(/class="collection-card tcg-card/g) || []).length, 4);
+  for (const title of ['Alpha', 'Bravo', 'Charlie', 'Delta']) {
+    assert.ok(container.innerHTML.includes(title));
+  }
+  assert.ok(container.innerHTML.includes('Toutes les cartes du booster sont révélées.'));
+});
+
+test('all boosters draw only from films and genre boosters match their genres', () => {
+  const app = loadApp();
+  const genreItems = [
+    { id: 'drama', category: 'films', genres: ['Romance'] },
+    { id: 'action', category: 'films', genres: ['Aventure'] },
+    { id: 'comedy', category: 'films', genres: ['Comédie'] },
+    { id: 'science', category: 'films', genres: ['Science-Fiction'] },
+    { id: 'thriller', category: 'films', genres: ['Policier'] },
+    { id: 'no-genre', category: 'films', genres: [] },
+    { id: 'series', category: 'series', genres: ['Drame'] },
+    { id: 'comic', category: 'bd', genres: [] },
+    { id: 'book', category: 'livres', genres: [] }
+  ];
+  vm.runInContext(`items = ${JSON.stringify(genreItems)}; randomStatusFilter = 'all';`, app);
+  const expected = {
+    'drame-romance': ['drama'],
+    'action-aventure': ['action'],
+    'comedie': ['comedy'],
+    'science-fantastique': ['science'],
+    'thriller-policier': ['thriller'],
+    'all': ['drama', 'action', 'comedy', 'science', 'thriller', 'no-genre']
+  };
+
+  for (const [booster, expectedIds] of Object.entries(expected)) {
+    vm.runInContext(`randomBoosterCategory = ${JSON.stringify(booster)};`, app);
+    const actualIds = JSON.parse(vm.runInContext('JSON.stringify(getRandomPool().map(item => item.id))', app));
+    assert.deepEqual(actualIds, expectedIds);
+  }
 });
 
 test('statistics rank decades by item count within the selected category', () => {
@@ -397,9 +512,9 @@ test('all collection cards share the collectible layout and keep category detail
     status: 'todo'
   });
   assert.ok(steelbookHtml.includes('tcg-card-steelbook'));
-  assert.ok(steelbookHtml.includes('ÉDITION STEELBOOK'));
+  assert.ok(!steelbookHtml.includes('STEELBOOK'));
   assert.ok(!standardFilmHtml.includes('tcg-card-steelbook'));
-  assert.ok(!standardFilmHtml.includes('ÉDITION STEELBOOK'));
+  assert.ok(!standardFilmHtml.includes('STEELBOOK'));
 });
 
 test('the PWA manifest provides install metadata and icons', () => {
@@ -495,5 +610,148 @@ test('external JSON requests report invalid responses and timeouts', async () =>
   await assert.rejects(
     timeoutApp.fetchExternalJSON('https://example.test/data', 'Test API', 5),
     /délai dépassé/i
+  );
+});
+
+test('TMDB director search lists distinct films with director credits only', async () => {
+  const requests = [];
+  const app = loadApp(async url => {
+    requests.push(url);
+    if (url.includes('/search/person')) {
+      return {
+        ok: true,
+        json: async () => ({
+          results: [{ id: 42, name: 'Réalisateur Test', known_for_department: 'Directing' }]
+        })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        crew: [
+          { id: 201, job: 'Director', title: 'Film récent', release_date: '2024-01-01' },
+          { id: 201, job: 'Producer', title: 'Film récent', release_date: '2024-01-01' },
+          { id: 202, job: 'Producer', title: 'Film produit', release_date: '2023-01-01' },
+          { id: 203, job: 'Director', title: 'Film ancien', release_date: '2020-01-01' }
+        ]
+      })
+    };
+  });
+  const elements = new Map();
+  const getElement = id => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        value: '',
+        innerHTML: '',
+        textContent: '',
+        disabled: false,
+        className: '',
+        classList: { toggle: () => {}, add: () => {}, remove: () => {} }
+      });
+    }
+    return elements.get(id);
+  };
+  getElement('tmdb-search-mode').value = 'director';
+  getElement('tmdb-media-type').value = 'movie';
+  getElement('tmdb-search-query').value = 'Réalisateur Test';
+  app.document = { getElementById: getElement };
+  app.localStorage = { getItem: () => 'test-api-key' };
+
+  await app.searchTmdbModalCatalog(true);
+  assert.ok(requests[0].includes('/search/person'));
+  assert.ok(getElement('tmdb-results').innerHTML.includes('loadTmdbDirectorFilmography(42)'));
+
+  await app.loadTmdbDirectorFilmography(42);
+  const resultsHTML = getElement('tmdb-results').innerHTML;
+  assert.ok(requests[1].includes('/person/42/movie_credits'));
+  assert.ok(resultsHTML.includes('Film récent'));
+  assert.ok(resultsHTML.includes('Film ancien'));
+  assert.ok(!resultsHTML.includes('Film produit'));
+  assert.equal((resultsHTML.match(/type="checkbox"/g) || []).length, 2);
+});
+
+test('TMDB director batch import skips duplicates and reports failed movie imports', async () => {
+  const requests = [];
+  let savedItems = '';
+  let selectedTab = '';
+  let toastMessage = '';
+  const app = loadApp(async url => {
+    requests.push(url);
+    if (url.includes('/movie/501?')) {
+      return {
+        ok: true,
+        json: async () => ({
+          id: 501,
+          title: 'Nouveau film',
+          release_date: '2022-05-01',
+          runtime: 110,
+          genres: [{ name: 'Drame' }],
+          production_countries: [{ name: 'France' }],
+          credits: {
+            crew: [{ job: 'Director', name: 'Réalisateur Test' }],
+            cast: [{ name: 'Acteur Test' }]
+          },
+          poster_path: '/poster.jpg',
+          overview: 'Synopsis du film.'
+        })
+      };
+    }
+    return { ok: false, status: 503 };
+  });
+  const elements = new Map();
+  const getElement = id => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        value: '',
+        innerHTML: '',
+        textContent: '',
+        disabled: false,
+        className: '',
+        classList: { toggle: () => {}, add: () => {}, remove: () => {} }
+      });
+    }
+    return elements.get(id);
+  };
+  getElement('tmdb-search-mode').value = 'director';
+  getElement('tmdb-media-type').value = 'movie';
+  getElement('tmdb-search-query').value = 'Réalisateur Test';
+  getElement('tmdb-results');
+  app.document = { getElementById: getElement };
+  app.localStorage = {
+    getItem: () => 'test-api-key',
+    setItem: (_key, value) => { savedItems = value; }
+  };
+  app.switchTab = tab => { selectedTab = tab; };
+  app.showToast = message => { toastMessage = message; };
+  vm.runInContext(`
+    items = [
+      { id: 'existing-film', category: 'films', title: 'Déjà présent', year: 2000 },
+      { id: 'same-title-series', category: 'series', title: 'Déjà présent', year: 2000 }
+    ];
+    selectedTmdbDirector = { id: 42, name: 'Réalisateur Test' };
+    tmdbDirectorFilmography = [
+      { id: 501, title: 'Nouveau film', release_date: '2022-05-01' },
+      { id: 502, title: 'Déjà présent', release_date: '2000-01-01' },
+      { id: 503, title: 'Erreur réseau', release_date: '2001-01-01' }
+    ];
+    selectedTmdbDirectorMovieIds = new Set([501, 502, 503]);
+  `, app);
+
+  await app.addSelectedTmdbDirectorMovies();
+
+  const items = JSON.parse(vm.runInContext('JSON.stringify(items)', app));
+  assert.equal(items.filter(item => item.category === 'films').length, 2);
+  assert.equal(items[0].id, 'tmdb-501');
+  assert.equal(items[0].creator, 'Réalisateur Test');
+  assert.equal(items[0].status, 'todo');
+  assert.ok(requests.some(url => url.includes('/movie/501?')));
+  assert.ok(requests.some(url => url.includes('/movie/503?')));
+  assert.ok(!requests.some(url => url.includes('/movie/502?')));
+  assert.equal(selectedTab, 'films');
+  assert.equal(JSON.parse(savedItems)[0].tmdbId, 501);
+  assert.match(toastMessage, /1 film ajouté, 1 déjà présent, 1 erreur/);
+  assert.deepEqual(
+    JSON.parse(vm.runInContext('JSON.stringify([...selectedTmdbDirectorMovieIds])', app)),
+    [503]
   );
 });

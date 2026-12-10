@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mycollection-shell-v11';
+const CACHE_NAME = 'mycollection-shell-v21';
 const APP_SHELL = [
   './',
   './index.html',
