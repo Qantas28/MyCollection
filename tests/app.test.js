@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const projectRoot = path.join(__dirname, '..');
 const appSource = fs.readFileSync(path.join(projectRoot, 'app.js'), 'utf8');
+const indexSource = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
 const serviceWorkerSource = fs.readFileSync(path.join(projectRoot, 'service-worker.js'), 'utf8');
 
 function loadApp(fetchImplementation = async () => {
@@ -63,6 +64,278 @@ test('import normalization accepts valid legacy items and fills defaults', () =>
 
   assert.equal(item.status, 'done');
   assert.equal(item.dates.length, 0);
+});
+
+test('opening the form resets both modal and form scroll positions', () => {
+  const app = loadApp();
+  const elements = new Map();
+  const addElement = id => {
+    const element = {
+      value: '',
+      checked: false,
+      innerHTML: '',
+      textContent: '',
+      scrollTop: 0,
+      classList: { add: () => {}, remove: () => {} },
+      reset: () => {}
+    };
+    elements.set(id, element);
+    return element;
+  };
+  const form = addElement('item-form');
+  const modal = addElement('form-modal');
+  const tmdbDetails = addElement('form-tmdb-section');
+  const additionalDetails = addElement('form-details');
+  [
+    'form-tmdb-suggestions-wrap',
+    'form-tmdb-suggestions',
+    'form-tmdb-api-key',
+    'field-new-date',
+    'form-modal-title',
+    'field-id',
+    'field-videoFormat',
+    'field-status',
+    'field-rewatches'
+  ].forEach(addElement);
+  app.document = { getElementById: id => elements.get(id) };
+  app.populateDatalists = () => {};
+  app.refreshTmdbKeyUI = () => {};
+  app.setFormCategory = () => {};
+  app.renderFormDates = () => {};
+  app.toggleBoxsetInput = () => {};
+  form.scrollTop = 480;
+  modal.scrollTop = 120;
+  tmdbDetails.open = true;
+  additionalDetails.open = true;
+
+  app.openFormModal();
+
+  assert.equal(form.scrollTop, 0);
+  assert.equal(modal.scrollTop, 0);
+  assert.equal(tmdbDetails.open, false);
+  assert.equal(additionalDetails.open, false);
+});
+
+test('saga, editions and viewing history stay outside optional form details', () => {
+  const detailsStart = indexSource.indexOf('<details id="form-details"');
+  const detailsEnd = indexSource.indexOf('</details>', detailsStart);
+  assert.notEqual(detailsStart, -1);
+  assert.notEqual(detailsEnd, -1);
+  const optionalDetails = indexSource.slice(detailsStart, detailsEnd);
+
+  for (const id of [
+    'field-saga',
+    'field-sagaOrder',
+    'film-editions-block',
+    'other-edition-block',
+    'field-rewatches',
+    'field-new-date',
+    'form-dates-list'
+  ]) {
+    assert.ok(indexSource.includes(`id="${id}"`), `${id} should remain in the form`);
+    assert.ok(!optionalDetails.includes(`id="${id}"`), `${id} should be visible outside optional details`);
+  }
+});
+
+test('selected films are grouped after director groups by saga and saga order', () => {
+  const app = loadApp();
+  const films = [
+    { id: 'director-film', category: 'films', title: 'Director film', year: 2020, creator: 'Zulu Director', status: 'todo' },
+    { id: 'unselected-saga-film', category: 'films', title: 'Unselected saga film', year: 2021, creator: 'Alpha Director', saga: 'Dune', sagaOrder: 3, status: 'todo' },
+    { id: 'dune-two', category: 'films', title: 'Dune two', year: 2024, creator: 'Other Director', saga: 'Dune', sagaOrder: 2, groupBySaga: true, status: 'todo' },
+    { id: 'alien-one', category: 'films', title: 'Alien one', year: 1979, creator: 'Other Director', saga: 'Alien', sagaOrder: 1, groupBySaga: true, status: 'todo' },
+    { id: 'dune-one', category: 'films', title: 'Dune one', year: 2021, creator: 'Other Director', saga: 'Dune', sagaOrder: 1, groupBySaga: true, status: 'todo' }
+  ];
+  vm.runInContext(`items = ${JSON.stringify(films)}; filterState.statusFilter = 'all'; filterState.filmSort = 'director_chrono';`, app);
+  const container = { innerHTML: '' };
+
+  app.renderUniverseView(container, 'films');
+
+  const html = container.innerHTML;
+  assert.ok(html.indexOf('Unselected saga film') < html.indexOf('Saga : Alien'));
+  assert.ok(html.indexOf('Saga : Alien <span') < html.indexOf('Saga : Dune <span'));
+  assert.ok(html.indexOf('Dune one') < html.indexOf('Dune two'));
+});
+
+test('the saga sort groups every film alphabetically and keeps films without a saga last', () => {
+  const app = loadApp();
+  const films = [
+    { id: 'without-saga', category: 'films', title: 'Without saga', year: 2020, creator: 'Director', status: 'todo' },
+    { id: 'unselected-dune', category: 'films', title: 'Unselected Dune', year: 2024, creator: 'Director', saga: 'Dune', sagaOrder: 3, status: 'todo' },
+    { id: 'dune-two', category: 'films', title: 'Dune two', year: 2024, creator: 'Director', saga: 'Dune', sagaOrder: 2, status: 'todo' },
+    { id: 'alien-one', category: 'films', title: 'Alien one', year: 1979, creator: 'Director', saga: 'Alien', sagaOrder: 1, status: 'todo' },
+    { id: 'dune-one', category: 'films', title: 'Dune one', year: 2021, creator: 'Director', saga: 'Dune', sagaOrder: 1, status: 'todo' }
+  ];
+  vm.runInContext(`items = ${JSON.stringify(films)}; filterState.statusFilter = 'all'; filterState.filmSort = 'saga_asc';`, app);
+  const container = { innerHTML: '' };
+
+  app.renderUniverseView(container, 'films');
+
+  const html = container.innerHTML;
+  assert.ok(html.indexOf('Saga : Alien') < html.indexOf('Saga : Dune'));
+  assert.ok(html.indexOf('Dune one') < html.indexOf('Dune two'));
+  assert.ok(html.indexOf('Dune two') < html.indexOf('Unselected Dune'));
+  assert.ok(html.indexOf('Unselected Dune') < html.indexOf('Films hors saga'));
+});
+
+test('swipe navigation follows all sections and stops at both ends', () => {
+  const app = loadApp();
+
+  assert.equal(app.getAdjacentTabForSwipe('accueil', -80), 'films');
+  assert.equal(app.getAdjacentTabForSwipe('films', 80), 'accueil');
+  assert.equal(app.getAdjacentTabForSwipe('stats', -80), 'hasard');
+  assert.equal(app.getAdjacentTabForSwipe('hasard', -80), null);
+  assert.equal(app.getAdjacentTabForSwipe('accueil', 80), null);
+});
+
+test('horizontal swipes navigate while vertical movement and controls are ignored', () => {
+  const app = loadApp();
+  const listeners = new Map();
+  const main = {
+    addEventListener: (name, listener) => listeners.set(name, listener)
+  };
+  const navigatedTabs = [];
+  app.document = { getElementById: () => main };
+  app.switchTab = tab => navigatedTabs.push(tab);
+  vm.runInContext(`currentTab = 'films';`, app);
+  app.initSwipeNavigation();
+
+  let prevented = false;
+  const horizontalStart = { clientX: 220, clientY: 100 };
+  const horizontalEnd = { clientX: 150, clientY: 108 };
+  listeners.get('touchstart')({
+    touches: [horizontalStart],
+    target: { closest: () => null }
+  });
+  listeners.get('touchmove')({
+    touches: [horizontalEnd],
+    preventDefault: () => { prevented = true; }
+  });
+  listeners.get('touchend')({ changedTouches: [horizontalEnd] });
+
+  assert.equal(prevented, true);
+  assert.deepEqual(navigatedTabs, ['series']);
+
+  navigatedTabs.length = 0;
+  const verticalStart = { clientX: 220, clientY: 100 };
+  const verticalEnd = { clientX: 215, clientY: 180 };
+  listeners.get('touchstart')({
+    touches: [verticalStart],
+    target: { closest: () => null }
+  });
+  listeners.get('touchmove')({
+    touches: [verticalEnd],
+    preventDefault: () => { throw new Error('Vertical scrolling should remain enabled.'); }
+  });
+  listeners.get('touchend')({ changedTouches: [verticalEnd] });
+  assert.deepEqual(navigatedTabs, []);
+
+  listeners.get('touchstart')({
+    touches: [horizontalStart],
+    target: { closest: () => true }
+  });
+  listeners.get('touchend')({ changedTouches: [horizontalEnd] });
+  assert.deepEqual(navigatedTabs, []);
+});
+
+test('random picks retain the selected sequel instead of forcing the first saga title', () => {
+  const app = loadApp();
+  const sagaItems = [
+    { id: 'saga-one', category: 'films', title: 'Premier opus', saga: 'Saga', sagaOrder: 1, status: 'todo' },
+    { id: 'saga-two', category: 'films', title: 'Deuxième opus', saga: 'Saga', sagaOrder: 2, status: 'todo' }
+  ];
+  const box = { classList: { add: () => {}, remove: () => {} } };
+  vm.runInContext(`items = ${JSON.stringify(sagaItems)}; randomCategory = 'films'; randomStatusFilter = 'all'; Math.random = () => 0.99;`, app);
+  app.document = { getElementById: () => box };
+  app.renderRandomView = () => {};
+  app.setTimeout = callback => callback();
+
+  app.rollRandom();
+
+  assert.equal(vm.runInContext('randomResult.title', app), 'Deuxième opus');
+});
+
+test('statistics rank decades by item count within the selected category', () => {
+  const app = loadApp();
+  const statItems = [
+    { id: 'film-1981', category: 'films', title: 'Film 1981', year: 1981 },
+    { id: 'film-1989', category: 'films', title: 'Film 1989', year: 1989 },
+    { id: 'film-1992', category: 'films', title: 'Film 1992', year: 1992 },
+    { id: 'series-1975', category: 'series', title: 'Série 1975', year: 1975 },
+    { id: 'film-no-year', category: 'films', title: 'Film sans année' }
+  ];
+  vm.runInContext(`items = ${JSON.stringify(statItems)}; statsCategory = 'films';`, app);
+  const container = { innerHTML: '' };
+
+  app.renderStatsView(container);
+
+  assert.ok(container.innerHTML.includes('Top 5 décennies'));
+  assert.ok(container.innerHTML.indexOf('Années 1980') < container.innerHTML.indexOf('Années 1990'));
+  assert.ok(!container.innerHTML.includes('Années 1970'));
+  assert.ok(container.innerHTML.includes('2 titres'));
+});
+
+test('all collection cards share the collectible layout and keep category details', () => {
+  const app = loadApp();
+  const examples = [
+    { category: 'films', label: 'FILM', title: 'Dune II', status: 'done', videoFormat: '4K', saga: 'Dune', sagaOrder: 2 },
+    { category: 'series', label: 'SÉRIE', title: 'Série test', status: 'in_progress' },
+    { category: 'bd', label: 'BD', title: 'Album test', status: 'todo' },
+    { category: 'livres', label: 'LIVRE', title: 'Livre test', status: 'done' }
+  ];
+
+  for (const item of examples) {
+    const html = app.renderCard({
+      creator: 'Auteur test',
+      year: 2024,
+      metric: 120,
+      ...item
+    });
+
+    assert.ok(html.includes('tcg-card-face'));
+    assert.ok(html.includes(item.label));
+    assert.ok(html.includes(item.title));
+    assert.ok(html.includes('tcg-art-placeholder'));
+  }
+
+  const filmHtml = app.renderCard({
+    category: 'films',
+    title: 'Dune II',
+    creator: 'Denis Villeneuve',
+    year: 2024,
+    metric: 166,
+    status: 'done',
+    videoFormat: '4K',
+    saga: 'Dune',
+    sagaOrder: 2
+  });
+  assert.ok(filmHtml.includes('4K UHD'));
+  assert.ok(filmHtml.includes('Saga : Dune · Volet 2'));
+
+  const bookHtml = app.renderCard({
+    category: 'livres',
+    title: 'Livre test',
+    creator: 'Auteur test',
+    status: 'done',
+    rewatches: 2
+  });
+  assert.ok(bookHtml.includes('2 relectures supplémentaires'));
+
+  const steelbookHtml = app.renderCard({
+    category: 'films',
+    title: 'Steelbook test',
+    status: 'todo',
+    steelbook: true
+  });
+  const standardFilmHtml = app.renderCard({
+    category: 'films',
+    title: 'Standard test',
+    status: 'todo'
+  });
+  assert.ok(steelbookHtml.includes('tcg-card-steelbook'));
+  assert.ok(steelbookHtml.includes('ÉDITION STEELBOOK'));
+  assert.ok(!standardFilmHtml.includes('tcg-card-steelbook'));
+  assert.ok(!standardFilmHtml.includes('ÉDITION STEELBOOK'));
 });
 
 test('the PWA manifest provides install metadata and icons', () => {

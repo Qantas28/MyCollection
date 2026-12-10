@@ -79,21 +79,22 @@
         <div>
           <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Univers</label>
           <div class="grid grid-cols-4 gap-2">
-            <button type="button" data-cat="films" onclick="setFormCategory('films')" class="cat-btn py-2 px-2 rounded-xl border text-xs font-bold transition">🎬 Films</button>
-            <button type="button" data-cat="series" onclick="setFormCategory('series')" class="cat-btn py-2 px-2 rounded-xl border text-xs font-bold transition">📺 Séries</button>
-            <button type="button" data-cat="bd" onclick="setFormCategory('bd')" class="cat-btn py-2 px-2 rounded-xl border text-xs font-bold transition">💬 BD</button>
-            <button type="button" data-cat="livres" onclick="setFormCategory('livres')" class="cat-btn py-2 px-2 rounded-xl border text-xs font-bold transition">📚 Livres</button>
+            <button type="button" data-cat="films" onclick="setFormCategory('films')" class="cat-btn min-h-[44px] px-2 rounded-xl border text-xs font-bold transition">🎬 Films</button>
+            <button type="button" data-cat="series" onclick="setFormCategory('series')" class="cat-btn min-h-[44px] px-2 rounded-xl border text-xs font-bold transition">📺 Séries</button>
+            <button type="button" data-cat="bd" onclick="setFormCategory('bd')" class="cat-btn min-h-[44px] px-2 rounded-xl border text-xs font-bold transition">💬 BD</button>
+            <button type="button" data-cat="livres" onclick="setFormCategory('livres')" class="cat-btn min-h-[44px] px-2 rounded-xl border text-xs font-bold transition">📚 Livres</button>
           </div>
           <input type="hidden" id="field-category" value="films" />
         </div>
 
         <!-- BLOC INTÉGRÉ : SUGGESTIONS TMDB EN DIRECT DÈS LA FRAPPE (Films & Séries) -->
-        <div id="form-tmdb-section" class="p-4 rounded-2xl bg-blue-50/80 border border-blue-200 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+        <details id="form-tmdb-section" class="rounded-2xl bg-blue-50/80 border border-blue-200">
+          <summary class="flex min-h-[52px] cursor-pointer flex-wrap items-center justify-between gap-2 p-4">
             <span class="text-xs font-extrabold uppercase tracking-wider text-blue-950">🎬 Recherche TMDB en direct</span>
             <span id="form-tmdb-key-status" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">Clé non enregistrée</span>
-          </div>
+          </summary>
 
+          <div class="px-4 pb-4 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="sm:col-span-2">
               <label class="block text-[11px] font-semibold text-blue-950 mb-1">Clé API TMDB (enregistrée automatiquement)</label>
@@ -117,7 +118,8 @@
             <p id="form-tmdb-feedback" class="text-[11px] font-semibold text-blue-900"></p>
             <div id="form-tmdb-suggestions" class="max-h-60 overflow-y-auto space-y-1.5 pr-0.5"></div>
           </div>
-        </div>
+          </div>
+        </details>
 
         <!-- Titre & Année -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -131,28 +133,19 @@
           </div>
         </div>
 
-        <!-- Créateur & Acteurs -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label id="label-creator" class="block text-xs font-semibold text-slate-700 mb-1">Réalisateur *</label>
-            <input type="text" id="field-creator" required placeholder="Ex: Guillermo del Toro" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-          <div id="wrap-actors">
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Casting (séparé par virgule)</label>
-            <input type="text" id="field-actors" placeholder="Ex: Ivana Baquero, Sergi López" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
+        <!-- Informations essentielles -->
+        <div>
+          <label id="label-creator" class="block text-xs font-semibold text-slate-700 mb-1">Réalisateur *</label>
+          <input type="text" id="field-creator" required placeholder="Ex: Guillermo del Toro" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
         </div>
 
-        <!-- Genres & Durée / Épisodes / Pages -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Genres (séparés par virgule)</label>
-            <input type="text" id="field-genres" placeholder="Ex: Fantastique, Drame" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-          <div>
-            <label id="label-metric" class="block text-xs font-semibold text-slate-700 mb-1">Durée (minutes)</label>
-            <input type="number" id="field-metric" min="1" value="120" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Statut</label>
+          <select id="field-status" onchange="syncStatusAndRewatches()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold">
+            <option value="todo">À voir / À lire</option>
+            <option value="in_progress">En cours</option>
+            <option value="done" selected>Déjà vu / Lu</option>
+          </select>
         </div>
 
         <!-- Saga & Ordre -->
@@ -166,27 +159,15 @@
             <label class="block text-xs font-semibold text-slate-700 mb-1">N° Volet / Tome</label>
             <input type="number" id="field-sagaOrder" min="1" placeholder="Ex: 1" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
           </div>
-        </div>
-
-        <!-- Nationalité & Code-barres -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Nationalité</label>
-            <input type="text" id="field-nationality" placeholder="Ex: Espagne / Mexique" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Code-barres (EAN / ISBN / UPC)</label>
-            <input type="text" id="field-barcode" placeholder="Ex: 3384442254823" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          <div id="wrap-group-by-saga" class="hidden sm:col-span-3">
+            <label class="inline-flex items-start gap-2 text-xs font-semibold text-slate-700">
+              <input type="checkbox" id="field-group-by-saga" class="mt-0.5 h-4 w-4 rounded text-amber-600" />
+              <span>Ranger ce film par saga en fin de liste, plutôt que par réalisateur.</span>
+            </label>
           </div>
         </div>
 
-        <!-- Synopsis -->
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Synopsis / Notes</label>
-          <textarea id="field-synopsis" rows="3" placeholder="Synopsis ou notes personnelles..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
-        </div>
-
-        <!-- Supports & Édition physique (Films) -->
+        <!-- Supports & Éditions -->
         <div id="film-editions-block" class="space-y-3 bg-blue-50/70 p-3.5 rounded-xl border border-blue-200">
           <label class="block text-xs font-bold uppercase tracking-wider text-blue-900">Support & Édition (Films)</label>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -218,37 +199,69 @@
         </div>
 
         <!-- Édition / Format pour Séries, Livres et BD -->
-        <div id="other-edition-block" class="hidden">
+        <div id="other-edition-block" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-3.5">
           <label class="block text-xs font-semibold text-slate-700 mb-1">Édition / Format</label>
           <input type="text" id="field-editionLabel" placeholder="Ex: Coffret Intégrale, Pléiade, Poche, Album..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
         </div>
 
-        <!-- Statut & Revisionnages / Relectures -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Statut</label>
-            <select id="field-status" onchange="syncStatusAndRewatches()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold">
-              <option value="todo">À voir / À lire</option>
-              <option value="in_progress">En cours</option>
-              <option value="done" selected>Déjà vu / Lu</option>
-            </select>
-          </div>
-          <div>
-            <label id="label-rewatches" class="block text-xs font-semibold text-slate-700 mb-1">Nombre de revisionnages</label>
-            <input type="number" id="field-rewatches" min="0" max="99" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white" />
-          </div>
+        <!-- Revisionnages / Relectures -->
+        <div>
+          <label id="label-rewatches" class="block text-xs font-semibold text-slate-700 mb-1">Nombre de revisionnages</label>
+          <input type="number" id="field-rewatches" min="0" max="99" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white" />
         </div>
 
         <!-- Journal des dates de visionnage / lecture -->
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <label id="label-dates" class="text-xs font-bold uppercase tracking-wider text-slate-600">Dates de visionnage</label>
             <div class="flex items-center gap-1.5">
-              <input type="date" id="field-new-date" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs" />
-              <button type="button" onclick="addFormDate()" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">+ Date</button>
+              <input type="date" id="field-new-date" class="min-w-0 flex-1 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-sm" />
+              <button type="button" onclick="addFormDate()" class="min-h-[44px] whitespace-nowrap px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">+ Date</button>
             </div>
           </div>
           <div id="form-dates-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <details id="form-details" class="rounded-2xl border border-slate-200 bg-white/70">
+          <summary class="flex min-h-[52px] cursor-pointer items-center justify-between gap-3 px-4 py-3 font-semibold text-slate-800">
+            <span>Plus de détails</span>
+            <span class="text-xs font-medium text-slate-500">Facultatif</span>
+          </summary>
+          <div class="p-4 space-y-4">
+        <!-- Créateur & Acteurs -->
+        <div id="wrap-actors">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Casting (séparé par virgule)</label>
+          <input type="text" id="field-actors" placeholder="Ex: Ivana Baquero, Sergi López" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+
+        <!-- Genres & Durée / Épisodes / Pages -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Genres (séparés par virgule)</label>
+            <input type="text" id="field-genres" placeholder="Ex: Fantastique, Drame" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div>
+            <label id="label-metric" class="block text-xs font-semibold text-slate-700 mb-1">Durée (minutes)</label>
+            <input type="number" id="field-metric" min="1" value="120" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+        </div>
+
+        <!-- Nationalité & Code-barres -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nationalité</label>
+            <input type="text" id="field-nationality" placeholder="Ex: Espagne / Mexique" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Code-barres (EAN / ISBN / UPC)</label>
+            <input type="text" id="field-barcode" placeholder="Ex: 3384442254823" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+        </div>
+
+        <!-- Synopsis -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Synopsis / Notes</label>
+          <textarea id="field-synopsis" rows="3" placeholder="Synopsis ou notes personnelles..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
         </div>
 
         <!-- Couleur & URL d'affiche -->
@@ -262,10 +275,12 @@
             <input type="url" id="field-poster" placeholder="https://image.tmdb.org/t/p/w500/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
           </div>
         </div>
+          </div>
+        </details>
 
-        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
-          <button type="button" onclick="closeFormModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Annuler</button>
-          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 shadow-sm">Enregistrer</button>
+        <div class="sticky bottom-0 z-10 -mx-6 px-6 py-3 border-t border-slate-200 bg-white/95 backdrop-blur flex justify-end gap-2.5">
+          <button type="button" onclick="closeFormModal()" class="px-4 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Annuler</button>
+          <button type="submit" class="px-5 py-3 rounded-xl text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 shadow-sm">Enregistrer</button>
         </div>
       </form>
     </div>

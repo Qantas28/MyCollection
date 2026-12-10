@@ -381,7 +381,6 @@
     let randomCategory = 'films';
     let randomStatusFilter = 'todo'; // 'todo' | 'done' | 'all'
     let randomResult = null;
-    let randomSagaNotice = '';
     let formDatesTemp = [];
     let formTmdbDebounce = null;
     let modalTmdbDebounce = null;
@@ -407,6 +406,13 @@
       { id: 'stats', label: 'Stats', icon: '📊' },
       { id: 'hasard', label: 'Hasard', icon: '🎲' }
     ];
+
+    const CARD_STYLES = {
+      films: { label: 'FILM', icon: '🎬', accent: '#facc15', metricUnit: 'min' },
+      series: { label: 'SÉRIE', icon: '📺', accent: '#c4b5fd', metricUnit: 'ép.' },
+      bd: { label: 'BD', icon: '💬', accent: '#7dd3fc', metricUnit: 'p.' },
+      livres: { label: 'LIVRE', icon: '📚', accent: '#6ee7b7', metricUnit: 'p.' }
+    };
 
     /* =========================================================================
        INITIALISATION & NORMALISATION DES DONNÉES
@@ -490,6 +496,7 @@
         items = cloneDefaultItems();
       }
       refreshTmdbKeyUI();
+      initSwipeNavigation();
       switchTab('accueil');
     }
 
@@ -512,6 +519,69 @@
     /* =========================================================================
        NAVIGATION & IDENTITÉS VISUELLES
        ========================================================================= */
+    function getAdjacentTabForSwipe(tabId, deltaX) {
+      const currentIndex = BOTTOM_TABS.findIndex(tab => tab.id === tabId);
+      if (currentIndex === -1) return null;
+      const nextTab = BOTTOM_TABS[currentIndex + (deltaX < 0 ? 1 : -1)];
+      return nextTab ? nextTab.id : null;
+    }
+
+    function initSwipeNavigation() {
+      const main = document.getElementById('main-container');
+      let touchStart = null;
+
+      main.addEventListener('touchstart', event => {
+        if (event.touches.length !== 1) {
+          touchStart = null;
+          return;
+        }
+
+        const target = event.target;
+        if (target && typeof target.closest === 'function' &&
+            target.closest('button, input, textarea, select, a, summary, [contenteditable="true"]')) {
+          touchStart = null;
+          return;
+        }
+
+        const touch = event.touches[0];
+        touchStart = { x: touch.clientX, y: touch.clientY };
+      }, { passive: true });
+
+      main.addEventListener('touchmove', event => {
+        if (!touchStart || event.touches.length !== 1) {
+          touchStart = null;
+          return;
+        }
+
+        const touch = event.touches[0];
+        const deltaX = touch.clientX - touchStart.x;
+        const deltaY = touch.clientY - touchStart.y;
+        if (Math.abs(deltaX) > 10 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
+          event.preventDefault();
+        }
+      }, { passive: false });
+
+      main.addEventListener('touchend', event => {
+        if (!touchStart || !event.changedTouches.length) {
+          touchStart = null;
+          return;
+        }
+
+        const touch = event.changedTouches[0];
+        const deltaX = touch.clientX - touchStart.x;
+        const deltaY = touch.clientY - touchStart.y;
+        if (Math.abs(deltaX) >= 60 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
+          const nextTab = getAdjacentTabForSwipe(currentTab, deltaX);
+          if (nextTab) switchTab(nextTab);
+        }
+        touchStart = null;
+      }, { passive: true });
+
+      main.addEventListener('touchcancel', () => {
+        touchStart = null;
+      }, { passive: true });
+    }
+
     function switchTab(tab) {
       currentTab = tab;
       filterState.search = '';
@@ -634,9 +704,9 @@
         if (isActive && activeTab === 'films') activeStyle += ' text-[#facc15]';
         if (isActive && activeTab === 'bd') activeStyle += ' text-[#dc2626]';
         return `
-          <button type="button" onclick="switchTab('${t.id}')" class="flex flex-col items-center justify-center py-1 px-1.5 sm:px-3 rounded-xl transition ${activeStyle}">
+          <button type="button" onclick="switchTab('${t.id}')" class="flex flex-1 flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 px-0.5 sm:px-3 rounded-xl transition ${activeStyle}">
             <span class="text-base leading-none mb-0.5">${t.icon}</span>
-            <span class="text-[10px] sm:text-xs tracking-tight">${t.label}</span>
+            <span class="text-[11px] sm:text-xs tracking-tight">${t.label}</span>
           </button>
         `;
       }).join('');
@@ -675,6 +745,45 @@
     /* =========================================================================
        2-5. VUES DES UNIVERS
        ========================================================================= */
+    function renderFilmSagaGroups(films) {
+      const groups = new Map();
+      films.forEach(film => {
+        const name = film.saga.trim();
+        const key = name.toLocaleLowerCase('fr');
+        if (!groups.has(key)) groups.set(key, { name, items: [] });
+        groups.get(key).items.push(film);
+      });
+
+      return [...groups.values()]
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }))
+        .map(group => {
+          const sagaFilms = group.items.sort((a, b) => {
+            const orderA = Number(a.sagaOrder);
+            const orderB = Number(b.sagaOrder);
+            const hasOrderA = Number.isFinite(orderA) && orderA > 0;
+            const hasOrderB = Number.isFinite(orderB) && orderB > 0;
+            if (hasOrderA && hasOrderB && orderA !== orderB) return orderA - orderB;
+            if (hasOrderA !== hasOrderB) return hasOrderA ? -1 : 1;
+            const yearDiff = (a.year || 0) - (b.year || 0);
+            return yearDiff !== 0
+              ? yearDiff
+              : (a.title || '').localeCompare(b.title || '', 'fr', { sensitivity: 'base' });
+          });
+          return `
+            <section class="space-y-3">
+              <div class="flex items-baseline justify-between border-b border-[#facc15]/30 pb-1">
+                <h2 class="text-base sm:text-lg font-bold text-[#facc15]">
+                  Saga : ${escapeHtml(group.name)} <span class="text-xs font-normal text-blue-200">(${sagaFilms.length})</span>
+                </h2>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
+                ${sagaFilms.map(renderCard).join('')}
+              </div>
+            </section>
+          `;
+        }).join('');
+    }
+
     function renderUniverseView(container, category) {
       const catItems = items.filter(i => i.category === category);
       const isMedia = category === 'films' || category === 'series';
@@ -697,7 +806,18 @@
         return true;
       });
 
+      let sagaSortedItems = [];
       if (category === 'films') {
+        const hasSaga = item => typeof item.saga === 'string' && item.saga.trim();
+        if (filterState.filmSort === 'director_chrono') {
+          const usesSagaGrouping = item => item.groupBySaga === true && hasSaga(item);
+          sagaSortedItems = filtered.filter(usesSagaGrouping);
+          filtered = filtered.filter(item => !usesSagaGrouping(item));
+        } else if (filterState.filmSort === 'saga_asc') {
+          sagaSortedItems = filtered.filter(hasSaga);
+          filtered = filtered.filter(item => !hasSaga(item));
+        }
+
         filtered.sort((a, b) => {
           if (filterState.filmSort === 'director_chrono') {
             const cmp = compareBySurname(a.creator, b.creator);
@@ -750,6 +870,7 @@
             <div class="md:col-span-4">
               <select onchange="filterState.filmSort=this.value;renderUniverseView(document.getElementById('main-container'),'films')" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0D2B78] border border-blue-400/30 text-amber-200 text-sm font-medium focus:outline-none">
                 <option value="director_chrono" ${filterState.filmSort === 'director_chrono' ? 'selected' : ''}>Réalisateur (Nom A→Z) & Année</option>
+                <option value="saga_asc" ${filterState.filmSort === 'saga_asc' ? 'selected' : ''}>Saga (A→Z) & ordre des volets</option>
                 <option value="title_asc" ${filterState.filmSort === 'title_asc' ? 'selected' : ''}>Titre (A→Z)</option>
                 <option value="year_desc" ${filterState.filmSort === 'year_desc' ? 'selected' : ''}>Année (décroissant)</option>
               </select>
@@ -824,8 +945,22 @@
       }
 
       let gridHTML = '';
-      if (!filtered.length) {
+      if (!filtered.length && !sagaSortedItems.length) {
         gridHTML = `<div class="text-center py-14 rounded-2xl border border-dashed opacity-75"><p class="text-sm font-semibold">Aucun élément trouvé.</p></div>`;
+      } else if (category === 'films' && filterState.filmSort === 'saga_asc') {
+        const ungroupedHTML = filtered.length ? `
+          <section class="space-y-3">
+            <div class="flex items-baseline justify-between border-b border-[#facc15]/30 pb-1">
+              <h2 class="text-base sm:text-lg font-bold text-[#facc15]">
+                Films hors saga <span class="text-xs font-normal text-blue-200">(${filtered.length})</span>
+              </h2>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
+              ${filtered.map(renderCard).join('')}
+            </div>
+          </section>
+        ` : '';
+        gridHTML = renderFilmSagaGroups(sagaSortedItems) + ungroupedHTML;
       } else if (category === 'films' && filterState.filmSort === 'director_chrono') {
         const groups = {};
         filtered.forEach(f => {
@@ -833,7 +968,7 @@
           if (!groups[d]) groups[d] = [];
           groups[d].push(f);
         });
-        gridHTML = Object.keys(groups)
+        const directorHTML = Object.keys(groups)
           .sort(compareBySurname)
           .map(dir => {
             const sortKey = getSurnameSortKey(dir);
@@ -852,6 +987,7 @@
               </section>
             `;
           }).join('');
+        gridHTML = directorHTML + renderFilmSagaGroups(sagaSortedItems);
       } else {
         gridHTML = `
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
@@ -887,145 +1023,68 @@
     }
 
     function renderCard(item) {
-      if (item.category === 'films') {
-        const borderCls = item.steelbook
-          ? 'steelbook-border'
-          : 'border border-blue-400/30 shadow-lg hover:border-[#facc15]/70';
+      const cardStyle = CARD_STYLES[item.category];
+      if (!cardStyle) throw new Error(`Catégorie de fiche inconnue : ${item.category}`);
 
-        // Haut gauche : uniquement le nombre de revisionnages en chiffre blanc si > 0
-        const rewatchBadge = (item.rewatches || 0) > 0
-          ? `<div class="absolute top-2 left-2 z-10 w-6 h-6 rounded-full bg-slate-950/80 text-white font-bold text-xs flex items-center justify-center border border-white/40 shadow">${item.rewatches}</div>`
-          : '';
+      const isMedia = item.category === 'films' || item.category === 'series';
+      const statusText = item.status === 'done'
+        ? (isMedia ? 'Déjà vu' : 'Lu')
+        : (item.status === 'in_progress' ? 'En cours' : (isMedia ? 'À voir' : 'À lire'));
+      const accent = /^#[\da-f]{6}$/i.test(item.color || '') ? item.color : cardStyle.accent;
+      const secondaryLabel = item.saga
+        ? `Saga : ${item.saga}${item.sagaOrder ? ` · Volet ${item.sagaOrder}` : ''}`
+        : (item.editionLabel || (item.genres || []).slice(0, 2).join(' · ') || 'Carte de collection');
+      const formatLabel = item.category === 'films'
+        ? (item.videoFormat === '4K' ? '4K UHD' : (item.videoFormat === 'BR' ? 'Blu-ray' : item.videoFormat))
+        : '';
+      const metricValue = item.metric !== undefined && item.metric !== null && item.metric !== ''
+        ? item.metric
+        : '—';
+      const metricLabel = `${metricValue} ${cardStyle.metricUnit}`;
+      const repeatCount = Number(item.rewatches) || 0;
+      const repeatLabel = isMedia
+        ? `revisionnage${repeatCount > 1 ? 's' : ''} supplémentaire${repeatCount > 1 ? 's' : ''}`
+        : `relecture${repeatCount > 1 ? 's' : ''} supplémentaire${repeatCount > 1 ? 's' : ''}`;
+      const rewatchBadge = repeatCount > 0
+        ? `<span class="tcg-rewatch" title="${repeatCount} ${repeatLabel}">↻ ${repeatCount}</span>`
+        : '';
+      const rewatchAction = item.category === 'films'
+        ? `<button type="button" onclick="event.stopPropagation();quickRewatch('${item.id}')" title="Ajouter un revisionnage" aria-label="Ajouter un revisionnage" class="tcg-rewatch-action">+1</button>`
+        : '';
+      const steelbookClass = item.category === 'films' && item.steelbook
+        ? ' tcg-card-steelbook'
+        : '';
+      const steelbookBadge = steelbookClass
+        ? '<span class="tcg-steelbook-label">✦ ÉDITION STEELBOOK</span>'
+        : '';
 
-        // Haut droite : badge doré 4K ou badge bleu clair BR
-        let formatBadge = '';
-        if (item.videoFormat === '4K') {
-          formatBadge = `<div class="absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-[#0b1e5b] font-black text-[10px] tracking-wider shadow border border-amber-100">4K</div>`;
-        } else if (item.videoFormat === 'BR') {
-          formatBadge = `<div class="absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-black text-[10px] tracking-wider shadow border border-sky-100">BR</div>`;
-        }
-
-        const isDone = item.status === 'done';
-        const statusBadge = isDone
-          ? `<span class="px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300">Déjà vu</span>`
-          : `<span class="px-2 py-0.5 rounded-full font-bold bg-white/10 text-blue-200">À voir</span>`;
-
-        return `
-          <article onclick="openDetailModal('${item.id}')" class="collection-card group cursor-pointer rounded-2xl bg-[#081A4F] overflow-hidden flex flex-col transition-transform hover:-translate-y-1 ${borderCls}">
-            <div class="relative aspect-[2/3] w-full overflow-hidden" style="background: linear-gradient(150deg, ${item.color || '#1e3a8a'}, #060e2e);">
+      return `
+        <article onclick="openDetailModal('${item.id}')" class="collection-card tcg-card${steelbookClass} cursor-pointer" style="--tcg-accent:${accent}">
+          <div class="tcg-card-face">
+            <div class="tcg-card-heading">
+              <span class="tcg-type-badge"><span aria-hidden="true">${cardStyle.icon}</span>${cardStyle.label}</span>
+              <span class="tcg-card-year">${escapeHtml(item.year || '—')}</span>
+            </div>
+            ${steelbookBadge}
+            <h3 class="tcg-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</h3>
+            <div class="tcg-art-window">
               ${item.poster
-                ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="w-full h-full object-cover" />`
-                : `<div class="w-full h-full p-3.5 flex flex-col justify-between bg-gradient-to-t from-black/85 via-black/20 to-transparent">
-                     <span class="self-end mt-6 text-[10px] font-bold uppercase tracking-widest text-[#facc15]/80">BLOCKBUSTER</span>
-                     <div>
-                       <span class="text-[11px] text-amber-300 font-bold">${item.year}</span>
-                       <p class="font-blockbuster text-lg leading-tight text-white line-clamp-3 mt-0.5">${escapeHtml(item.title)}</p>
-                     </div>
+                ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="tcg-art-image" />`
+                : `<div class="tcg-art-placeholder" style="--tcg-art-color:${accent}">
+                     <span class="tcg-art-icon" aria-hidden="true">${cardStyle.icon}</span>
+                     <span class="tcg-art-hint">Illustration à ajouter</span>
                    </div>`
               }
+            </div>
+            <div class="tcg-card-creator">
+              <span class="tcg-card-creator-name">${escapeHtml(item.creator || 'Créateur inconnu')}</span>
               ${rewatchBadge}
-              ${formatBadge}
             </div>
-            <div class="p-3 flex-1 flex flex-col justify-between text-white">
-              <div>
-                <div class="flex items-start justify-between gap-1">
-                  <h3 class="text-xs sm:text-sm font-bold leading-snug line-clamp-1 group-hover:text-[#facc15]">${escapeHtml(item.title)}</h3>
-                  <span class="text-[11px] font-bold text-blue-200 shrink-0">${item.year}</span>
-                </div>
-                <p class="text-[11px] text-blue-200/90 mt-0.5 truncate">${escapeHtml(item.creator)}</p>
-                ${item.nationality ? `<p class="text-[10px] text-blue-300/75 truncate mt-0.5">${escapeHtml(item.nationality)}</p>` : ''}
-                ${item.synopsis ? `<p class="text-[10px] text-blue-100/70 line-clamp-2 mt-1">${escapeHtml(item.synopsis)}</p>` : ''}
-              </div>
-              <div class="mt-2.5 pt-2 border-t border-blue-400/20 flex items-center justify-between text-[10px]">
-                ${statusBadge}
-                <div class="flex items-center gap-1.5">
-                  <span class="text-blue-300/85">${item.metric} min</span>
-                  <button type="button" onclick="event.stopPropagation();quickRewatch('${item.id}')" title="Ajouter un revisionnage" class="px-1.5 py-0.5 rounded bg-[#facc15]/20 hover:bg-[#facc15] text-[#facc15] hover:text-[#0b1e5b] font-extrabold transition">+1</button>
-                </div>
-              </div>
-            </div>
-          </article>
-        `;
-      }
-
-      if (item.category === 'series') {
-        const statusText = item.status === 'done' ? 'Déjà vu' : (item.status === 'in_progress' ? 'En cours' : 'À voir');
-        const statusCls = item.status === 'done'
-          ? 'bg-emerald-500/20 text-emerald-300'
-          : (item.status === 'in_progress' ? 'bg-amber-500/25 text-amber-200' : 'bg-white/10 text-amber-200/80');
-
-        return `
-          <article onclick="openDetailModal('${item.id}')" class="collection-card tv-bezel cursor-pointer bg-[#2a211c] overflow-hidden flex flex-col transition-transform hover:-translate-y-1">
-            <div class="relative aspect-[4/3] w-full p-3.5 flex flex-col justify-between overflow-hidden" style="background: radial-gradient(circle at 30% 20%, ${item.color || '#44403C'}, #171412);">
-              <div class="absolute inset-0 tv-scanlines pointer-events-none z-10"></div>
-              ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover opacity-45" />` : ''}
-              <div class="relative z-20 flex items-center justify-between">
-                <span class="px-2 py-0.5 rounded bg-black/65 border border-amber-400/30 text-[10px] font-mono text-amber-300">${item.year}</span>
-                ${(item.rewatches || 0) > 0 ? `<span class="w-6 h-6 rounded-full bg-black/75 text-white font-bold text-xs flex items-center justify-center border border-amber-400/50">${item.rewatches}</span>` : ''}
-              </div>
-              <div class="relative z-20">
-                <h3 class="text-sm font-bold text-amber-50 leading-snug line-clamp-2">${escapeHtml(item.title)}</h3>
-                <p class="text-[11px] text-amber-200/85 truncate mt-0.5">${escapeHtml(item.creator)}</p>
-              </div>
-            </div>
-            <div class="p-3 flex-1 flex flex-col justify-between text-amber-50">
-              <p class="text-[11px] text-amber-200/75 truncate">${escapeHtml(item.editionLabel || 'Série TV')}</p>
-              <div class="mt-3 pt-2 border-t border-amber-700/30 flex items-center justify-between text-[11px]">
-                <span class="px-2 py-0.5 rounded-full font-semibold ${statusCls}">${statusText}</span>
-                <span class="text-amber-200/75">${item.metric} ép.</span>
-              </div>
-            </div>
-          </article>
-        `;
-      }
-
-      if (item.category === 'livres') {
-        const statusText = item.status === 'done' ? 'Lu' : (item.status === 'in_progress' ? 'En cours' : 'À lire');
-        const statusCls = item.status === 'done'
-          ? 'bg-[#234234] text-[#faf6ee]'
-          : (item.status === 'in_progress' ? 'bg-[#5c2323] text-[#faf6ee]' : 'bg-[#EBE1D1] text-[#5C4938]');
-
-        return `
-          <article onclick="openDetailModal('${item.id}')" class="collection-card cursor-pointer rounded-2xl bg-[#faf6ee] border border-[#D8C9B4] shadow-xs hover:shadow-md overflow-hidden flex flex-col transition-all hover:-translate-y-1">
-            <div class="relative aspect-[3/4] w-full p-4 flex flex-col justify-between border-b border-[#E5D9C5] overflow-hidden" style="background: linear-gradient(160deg, ${item.color || '#5c2323'}, #231911);">
-              ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover opacity-35" />` : ''}
-              <span class="relative z-10 text-[10px] uppercase tracking-widest text-[#E8DCC8]/85 font-semibold">${item.year}</span>
-              <div class="relative z-10 border-l-2 border-[#D4AF37]/80 pl-2.5">
-                <h3 class="font-library text-base font-bold text-[#FAF6EE] leading-snug line-clamp-3">${escapeHtml(item.title)}</h3>
-                <p class="text-xs text-[#E5D7C1] italic mt-1 truncate">${escapeHtml(item.creator)}</p>
-              </div>
-            </div>
-            <div class="p-3.5 flex-1 flex flex-col justify-between text-[#261C15]">
-              <p class="text-[11px] font-semibold text-[#5c2323] truncate">${escapeHtml(item.editionLabel || 'Édition')}</p>
-              <div class="mt-3 pt-2 border-t border-[#EFE6D8] flex items-center justify-between text-[11px]">
-                <span class="px-2 py-0.5 rounded-full font-semibold ${statusCls}">${statusText}</span>
-                <span class="text-[#7A6552]">${item.metric} p.</span>
-              </div>
-            </div>
-          </article>
-        `;
-      }
-
-      // BD (Ligne claire / Tintin)
-      const isRead = item.status === 'done';
-      return `
-        <article onclick="openDetailModal('${item.id}')" class="collection-card ligne-claire-card cursor-pointer rounded-2xl bg-white overflow-hidden flex flex-col">
-          <div class="relative aspect-[3/4] w-full p-3.5 flex flex-col justify-between border-b-2 border-[#18181b] overflow-hidden" style="background-color: ${item.color || '#eab308'};">
-            ${item.poster ? `<img src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover" />` : ''}
-            <div class="relative z-10 flex items-center justify-between">
-              <span class="px-2 py-0.5 rounded bg-white border border-[#18181b] text-[10px] font-extrabold text-[#18181b]">${item.year}</span>
-              ${item.sagaOrder ? `<span class="px-2 py-0.5 rounded bg-[#dc2626] text-white border border-[#18181b] text-[10px] font-extrabold">T.${item.sagaOrder}</span>` : ''}
-            </div>
-            <div class="relative z-10 bg-white/95 border-2 border-[#18181b] rounded-xl p-2.5">
-              <h3 class="font-comic text-sm font-extrabold text-[#18181b] leading-tight line-clamp-2">${escapeHtml(item.title)}</h3>
-              <p class="text-[11px] font-bold text-[#dc2626] truncate mt-0.5">${escapeHtml(item.creator)}</p>
-            </div>
-          </div>
-          <div class="p-3 flex-1 flex flex-col justify-between bg-white text-[#18181b]">
-            <p class="text-[11px] font-extrabold text-[#0284c7] truncate">${escapeHtml(item.saga || item.editionLabel || 'Album')}</p>
-            <div class="mt-2.5 pt-2 border-t border-slate-200 flex items-center justify-between text-[11px]">
-              <span class="px-2 py-0.5 rounded-lg font-extrabold border border-[#18181b] ${isRead ? 'bg-[#eab308] text-[#18181b]' : 'bg-slate-100 text-slate-700'}">${isRead ? 'Lu' : 'À lire'}</span>
-              <span class="font-bold text-slate-700">${item.metric} p.</span>
+            <p class="tcg-card-detail" title="${escapeHtml(secondaryLabel)}">${escapeHtml(secondaryLabel)}</p>
+            <div class="tcg-card-footer">
+              <span class="tcg-status-badge">${statusText}</span>
+              <span class="tcg-stat-badge">${escapeHtml(formatLabel || metricLabel)}</span>
+              ${rewatchAction}
             </div>
           </div>
         </article>
@@ -1048,7 +1107,7 @@
     }
 
     /* =========================================================================
-       6. STATS : COMPTEURS + TOP 10 RÉALISATEURS + TOP 10 ACTEURS + TOP 5 GENRES + SUPPORTS HORS COFFRETS
+       6. STATS : COMPTEURS + TOP 10 RÉALISATEURS + TOP 10 ACTEURS + TOP 5 GENRES ET DÉCENNIES
        ========================================================================= */
     function renderStatsView(container) {
       const catItems = items.filter(i => i.category === statsCategory);
@@ -1064,16 +1123,25 @@
       const dirCounts = {};
       const actCounts = {};
       const genCounts = {};
+      const decadeCounts = {};
 
       catItems.forEach(i => {
         if (i.creator) dirCounts[i.creator] = (dirCounts[i.creator] || 0) + 1;
         (i.actors || []).forEach(a => { if (a) actCounts[a] = (actCounts[a] || 0) + 1; });
         (i.genres || []).forEach(g => { if (g) genCounts[g] = (genCounts[g] || 0) + 1; });
+        const year = Number(i.year);
+        if (Number.isInteger(year) && year > 0) {
+          const decade = Math.floor(year / 10) * 10;
+          decadeCounts[decade] = (decadeCounts[decade] || 0) + 1;
+        }
       });
 
       const top10Dirs = Object.entries(dirCounts).sort((a, b) => b[1] - a[1] || compareBySurname(a[0], b[0])).slice(0, 10);
       const top10Acts = Object.entries(actCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr')).slice(0, 10);
       const top5Gens = Object.entries(genCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr')).slice(0, 5);
+      const top5Decades = Object.entries(decadeCounts)
+        .sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]))
+        .slice(0, 5);
 
       // Répartition des supports : fiches individuelles hors coffrets
       const standaloneItems = catItems.filter(i => !i.isBoxset);
@@ -1145,6 +1213,17 @@
               `).join('') : '<p class="text-xs text-slate-400">Aucun genre renseigné.</p>'}
             </div>
 
+            <!-- Top 5 décennies -->
+            <div class="glass-panel bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Top 5 décennies</h2>
+              ${top5Decades.length ? top5Decades.map(([decade, count], idx) => `
+                <div class="flex items-center justify-between text-sm py-1 border-b border-slate-100 last:border-0">
+                  <span><strong>#${idx + 1}</strong> Années ${decade}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 text-xs font-bold">${count} ${count === 1 ? 'titre' : 'titres'}</span>
+                </div>
+              `).join('') : '<p class="text-xs text-slate-400">Aucune année renseignée.</p>'}
+            </div>
+
             <!-- Top 10 Réalisateurs / Auteurs -->
             <div class="glass-panel bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Top 10 ${statsCategory === 'films' ? 'Réalisateurs' : (statsCategory === 'series' ? 'Créateurs' : 'Auteurs')}</h2>
@@ -1172,7 +1251,7 @@
     }
 
     /* =========================================================================
-       7. HASARD : FILTRE DE STATUT UNIQUE & RESPECT STRICT DES SAGAS
+       7. HASARD : FILTRE DE STATUT UNIQUE, TIRAGE INDÉPENDANT DES SAGAS
        ========================================================================= */
     function getRandomPool() {
       return items.filter(i => {
@@ -1206,7 +1285,7 @@
 
             <div class="grid grid-cols-4 gap-2">
               ${UNIVERSE_TABS.map(u => `
-                <button type="button" onclick="randomCategory='${u.id}';randomResult=null;randomSagaNotice='';renderRandomView(document.getElementById('main-container'))" class="py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${randomCategory === u.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}">${u.icon} ${u.label}</button>
+                <button type="button" onclick="randomCategory='${u.id}';randomResult=null;renderRandomView(document.getElementById('main-container'))" class="py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${randomCategory === u.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}">${u.icon} ${u.label}</button>
               `).join('')}
             </div>
 
@@ -1215,7 +1294,7 @@
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Filtre de statut</label>
               <div class="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
                 ${statusOptions.map(opt => `
-                  <button type="button" onclick="randomStatusFilter='${opt.id}';randomResult=null;randomSagaNotice='';renderRandomView(document.getElementById('main-container'))" class="py-2 px-3 rounded-lg text-xs font-bold transition ${randomStatusFilter === opt.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">${opt.label}</button>
+                  <button type="button" onclick="randomStatusFilter='${opt.id}';randomResult=null;renderRandomView(document.getElementById('main-container'))" class="py-2 px-3 rounded-lg text-xs font-bold transition ${randomStatusFilter === opt.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">${opt.label}</button>
                 `).join('')}
               </div>
             </div>
@@ -1228,7 +1307,6 @@
           <div id="random-box">
             ${randomResult ? `
               <div class="glass-panel bg-white rounded-2xl border-2 border-slate-900 p-5 space-y-3 shadow-sm">
-                ${randomSagaNotice ? `<p class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">${escapeHtml(randomSagaNotice)}</p>` : ''}
                 <p class="text-xs font-semibold text-slate-400">${randomResult.year} • ${escapeHtml(randomResult.creator)}</p>
                 <h2 class="text-xl font-bold text-slate-900">${escapeHtml(randomResult.title)}</h2>
                 ${randomResult.saga ? `<p class="text-xs font-bold text-blue-700">Saga : ${escapeHtml(randomResult.saga)}${randomResult.sagaOrder ? ' — Volet #' + randomResult.sagaOrder : ''}</p>` : ''}
@@ -1255,28 +1333,7 @@
 
       setTimeout(() => {
         if (box) box.classList.remove('animate-slot');
-        let picked = pool[Math.floor(Math.random() * pool.length)];
-        let notice = '';
-
-        if (picked.saga && picked.saga.trim()) {
-          const peers = items
-            .filter(i => i.category === picked.category && i.saga && i.saga.toLowerCase() === picked.saga.toLowerCase())
-            .sort((a, b) => (a.sagaOrder || a.year || 0) - (b.sagaOrder || b.year || 0));
-
-          const matchingPeers = peers.filter(i => {
-            if (randomStatusFilter === 'todo') return i.status !== 'done';
-            if (randomStatusFilter === 'done') return i.status === 'done';
-            return true;
-          });
-
-          if (matchingPeers.length && matchingPeers[0].id !== picked.id) {
-            picked = matchingPeers[0];
-            notice = `Ordre de la saga « ${picked.saga} » respecté (volet #${picked.sagaOrder || 1}).`;
-          }
-        }
-
-        randomResult = picked;
-        randomSagaNotice = notice;
+        randomResult = pool[Math.floor(Math.random() * pool.length)];
         renderRandomView(document.getElementById('main-container'));
       }, 240);
     }
@@ -1571,13 +1628,14 @@
       document.getElementById('field-category').value = cat;
       document.querySelectorAll('.cat-btn').forEach(btn => {
         btn.className = btn.dataset.cat === cat
-          ? 'cat-btn py-2 px-2 rounded-xl border-2 border-slate-900 bg-slate-900 text-white text-xs font-bold transition'
-          : 'cat-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold hover:bg-slate-100 transition';
+          ? 'cat-btn min-h-[44px] py-2 px-2 rounded-xl border-2 border-slate-900 bg-slate-900 text-white text-xs font-bold transition'
+          : 'cat-btn min-h-[44px] py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold hover:bg-slate-100 transition';
       });
 
       const isMedia = cat === 'films' || cat === 'series';
       document.getElementById('form-tmdb-section').classList.toggle('hidden', !isMedia);
       document.getElementById('wrap-actors').classList.toggle('hidden', !isMedia);
+      document.getElementById('wrap-group-by-saga').classList.toggle('hidden', cat !== 'films');
       document.getElementById('film-editions-block').classList.toggle('hidden', cat !== 'films');
       document.getElementById('other-edition-block').classList.toggle('hidden', cat === 'films');
 
@@ -1646,6 +1704,8 @@
       populateDatalists();
       const form = document.getElementById('item-form');
       form.reset();
+      document.getElementById('form-tmdb-section').open = false;
+      document.getElementById('form-details').open = false;
       document.getElementById('form-tmdb-suggestions-wrap').classList.add('hidden');
       document.getElementById('form-tmdb-suggestions').innerHTML = '';
       document.getElementById('form-tmdb-api-key').value = localStorage.getItem(TMDB_KEY_STORAGE) || '';
@@ -1666,6 +1726,8 @@
         document.getElementById('field-metric').value = editItem.metric || 120;
         document.getElementById('field-saga').value = editItem.saga || '';
         document.getElementById('field-sagaOrder').value = editItem.sagaOrder || '';
+        document.getElementById('field-group-by-saga').checked =
+          editItem.category === 'films' && editItem.groupBySaga === true;
         document.getElementById('field-nationality').value = editItem.nationality || '';
         document.getElementById('field-barcode').value = editItem.barcode || '';
         document.getElementById('field-synopsis').value = editItem.synopsis || '';
@@ -1691,6 +1753,8 @@
       renderFormDates();
       toggleBoxsetInput();
       const m = document.getElementById('form-modal');
+      form.scrollTop = 0;
+      m.scrollTop = 0;
       m.classList.remove('hidden');
       m.classList.add('flex');
     }
@@ -1708,6 +1772,14 @@
       const category = document.getElementById('field-category').value;
       const isBoxset = document.getElementById('field-isBoxset').checked;
       const status = document.getElementById('field-status').value;
+      const saga = document.getElementById('field-saga').value.trim();
+      const groupBySaga = category === 'films' && document.getElementById('field-group-by-saga').checked;
+
+      if (groupBySaga && !saga) {
+        showToast('Indique le nom de la saga pour ranger ce film en fin de liste.');
+        document.getElementById('field-saga').focus();
+        return;
+      }
 
       const entry = {
         id: id || ('item-' + Date.now()),
@@ -1718,8 +1790,9 @@
         actors: document.getElementById('field-actors').value.split(',').map(s => s.trim()).filter(Boolean),
         genres: document.getElementById('field-genres').value.split(',').map(s => s.trim()).filter(Boolean),
         metric: parseInt(document.getElementById('field-metric').value, 10) || 0,
-        saga: document.getElementById('field-saga').value.trim(),
+        saga,
         sagaOrder: parseInt(document.getElementById('field-sagaOrder').value, 10) || null,
+        groupBySaga,
         nationality: document.getElementById('field-nationality').value.trim(),
         barcode: document.getElementById('field-barcode').value.trim(),
         synopsis: document.getElementById('field-synopsis').value.trim(),
