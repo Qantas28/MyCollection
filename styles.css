@@ -921,7 +921,7 @@
       bottom: calc(4.5rem + env(safe-area-inset-bottom));
       z-index: 25;
       display: flex;
-      width: 30px;
+      width: 36px;
       flex-direction: column;
       justify-content: stretch;
       gap: 1px;
@@ -943,12 +943,12 @@
     }
 
     #alphabet-index button {
-      flex: 0 0 16px;
-      min-height: 16px;
+      flex: 0 0 18px;
+      min-height: 18px;
       padding: 0;
       border-radius: 999px;
       color: #fff;
-      font-size: 0.65rem;
+      font-size: 0.72rem;
       font-weight: 800;
       line-height: 1;
       cursor: pointer;

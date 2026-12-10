@@ -549,7 +549,9 @@ test('the service worker caches the local app shell during installation', async 
   assert.ok(serviceWorker.cachedAssets.includes('./tailwind.generated.css'));
   assert.ok(serviceWorker.cachedAssets.includes('./icon-512.png'));
   for (const asset of serviceWorker.cachedAssets) {
-    const relativePath = asset === './' ? 'index.html' : asset.slice(2);
+    const relativePath = asset === './'
+      ? 'index.html'
+      : asset.slice(2).split('?')[0];
     assert.ok(fs.existsSync(path.join(projectRoot, relativePath)), `${asset} should exist`);
   }
 });
