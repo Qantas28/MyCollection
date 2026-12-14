@@ -1,8 +1,8 @@
-const CACHE_NAME = 'mycollection-shell-v24';
+const CACHE_NAME = 'mycollection-shell-v25';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.js',
+  './app.js?v=296ec87',
   './styles.css?v=4c89104',
   './tailwind.generated.css',
   './manifest.webmanifest',

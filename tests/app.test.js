@@ -607,7 +607,7 @@ test('the service worker caches the local app shell during installation', async 
   await installation;
 
   assert.ok(serviceWorker.cachedAssets.includes('./index.html'));
-  assert.ok(serviceWorker.cachedAssets.includes('./app.js'));
+  assert.ok(serviceWorker.cachedAssets.includes('./app.js?v=296ec87'));
   assert.ok(serviceWorker.cachedAssets.includes('./tailwind.generated.css'));
   assert.ok(serviceWorker.cachedAssets.includes('./icon-512.png'));
   for (const asset of serviceWorker.cachedAssets) {
