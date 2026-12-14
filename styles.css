@@ -1,6 +1,102 @@
     /* =====================================================================
        DESIGN TOKENS & TYPOGRAPHY
        ===================================================================== */
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url('./fonts/inter-400.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url('./fonts/inter-500.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url('./fonts/inter-600.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url('./fonts/inter-700.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 800;
+      font-display: swap;
+      src: url('./fonts/inter-800.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Lora';
+      font-style: italic;
+      font-weight: 400;
+      font-display: swap;
+      src: url('./fonts/lora-italic-400.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Lora';
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url('./fonts/lora-500.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Lora';
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url('./fonts/lora-700.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Oswald';
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url('./fonts/oswald-600.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Oswald';
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url('./fonts/oswald-700.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Space Grotesk';
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url('./fonts/space-grotesk-600.ttf') format('truetype');
+    }
+
+    @font-face {
+      font-family: 'Space Grotesk';
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url('./fonts/space-grotesk-700.ttf') format('truetype');
+    }
+
     :root {
       --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
       --font-serif: 'Lora', Georgia, serif;
@@ -552,6 +648,39 @@
       padding-bottom: calc(0.375rem + env(safe-area-inset-bottom));
     }
 
+    .bottom-nav-menu {
+      position: absolute;
+      right: 0.5rem;
+      bottom: calc(100% + 0.5rem);
+      width: 11rem;
+      padding: 0.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 1rem;
+      background: rgba(15, 23, 42, 0.96);
+      box-shadow: 0 16px 38px rgba(2, 6, 23, 0.35);
+      backdrop-filter: blur(18px);
+    }
+
+    .bottom-nav-menu button {
+      display: flex;
+      width: 100%;
+      min-height: 44px;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.65rem 0.75rem;
+      border-radius: 0.75rem;
+      color: #e2e8f0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .bottom-nav-menu button:hover,
+    .bottom-nav-menu-active {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+
     #logo-icon,
     .brand-mark {
       border: 1px solid rgba(255, 255, 255, 0.42);
@@ -872,6 +1001,7 @@
       margin-top: auto;
       padding-top: 0.3rem;
       border-top: 1px solid rgba(255, 255, 255, 0.16);
+      flex-wrap: wrap;
     }
 
     .tcg-status-badge,
@@ -893,10 +1023,42 @@
       text-overflow: ellipsis;
     }
 
+    .tcg-status-done {
+      border-color: #34d399;
+      background: #065f46;
+      color: #ecfdf5;
+    }
+
+    .tcg-status-todo {
+      border-color: #60a5fa;
+      background: #1e3a8a;
+      color: #eff6ff;
+    }
+
+    .tcg-status-progress {
+      border-color: #fbbf24;
+      background: #78350f;
+      color: #fffbeb;
+    }
+
+    .tcg-status-rewatch {
+      padding: 0.2rem 0.42rem;
+      border: 1px solid #f59e0b;
+      border-radius: 999px;
+      background: #78350f;
+      color: #fffbeb;
+      line-height: 1.2;
+    }
+
     .tcg-stat-badge {
       margin-left: auto;
       color: #f8fafc;
       font-variant-numeric: tabular-nums;
+    }
+
+    .tcg-duration-badge {
+      margin-left: 0;
+      color: #fef3c7;
     }
 
     .tcg-rewatch-action {
@@ -904,6 +1066,8 @@
       background: #facc15;
       color: #422006;
       cursor: pointer;
+      min-width: 44px;
+      min-height: 44px;
     }
 
     .tcg-rewatch-action:hover {
@@ -983,6 +1147,20 @@
       margin-bottom: env(safe-area-inset-bottom);
     }
 
+    #toast[data-tone="success"] {
+      background: #065f46;
+      border: 1px solid #34d399;
+    }
+
+    .film-results {
+      animation: filmResultsIn 0.18s ease-out;
+    }
+
+    @keyframes filmResultsIn {
+      from { opacity: 0.72; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
     #item-form input:not([type="hidden"]):not([type="checkbox"]),
     #item-form select {
       min-height: 44px;
@@ -992,6 +1170,60 @@
       .collection-card:hover {
         transform: translateY(-3px);
         box-shadow: 0 18px 34px rgba(15, 23, 42, 0.20);
+      }
+    }
+
+    @media (max-width: 639px) {
+      .collection-card {
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
+      }
+
+      .tcg-card {
+        background: var(--tcg-accent);
+        box-shadow: 0 4px 12px rgba(2, 6, 23, 0.28);
+      }
+
+      .tcg-card::after,
+      .tcg-card-steelbook::after,
+      .tcg-poster-wash {
+        display: none;
+      }
+
+      .tcg-card-steelbook {
+        background: #facc15;
+        box-shadow: 0 4px 12px rgba(2, 6, 23, 0.28);
+      }
+
+      .tcg-card-steelbook .tcg-card-face {
+        border-color: rgba(255, 255, 255, 0.45);
+        box-shadow: none;
+      }
+
+      .tcg-card-face {
+        background: #111827;
+      }
+
+      .tcg-card-title {
+        font-size: 0.82rem;
+        line-height: 1.16;
+      }
+
+      .tcg-card-creator-name,
+      .tcg-card-detail {
+        font-size: 0.68rem;
+      }
+
+      .tcg-card-detail {
+        font-size: 0.64rem;
+      }
+
+      .tcg-status-badge,
+      .tcg-stat-badge {
+        font-size: 0.64rem;
+      }
+
+      .tcg-rewatch-action {
+        padding: 0.5rem;
       }
     }
 

@@ -397,11 +397,14 @@
     let tmdbDirectorImportInProgress = false;
     let barcodeStream = null;
     let barcodeScanFrame = null;
+    let filmFiltersOpen = false;
+    let bottomNavMenuOpen = false;
 
     let filterState = {
       search: '',
       statusFilter: 'all',
-      filmSort: 'director_chrono'
+      filmSort: 'director_chrono',
+      sagaFilter: 'all'
     };
 
     const UNIVERSE_TABS = [
@@ -454,6 +457,7 @@
         status,
         rewatches,
         videoFormat,
+        rewatchWanted: raw.rewatchWanted === true,
         dates: Array.isArray(raw.dates) ? raw.dates : []
       };
     }
@@ -531,9 +535,10 @@
       }
     }
 
-    function showToast(msg) {
+    function showToast(msg, tone = 'neutral') {
       const toast = document.getElementById('toast');
       toast.textContent = msg;
+      toast.dataset.tone = tone;
       toast.classList.remove('hidden');
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2800);
@@ -608,6 +613,7 @@
     function switchTab(tab, preserveScroll = false, preserveFilters = false) {
       currentTab = tab;
       randomViewMode = false;
+      bottomNavMenuOpen = false;
       if (!preserveFilters) {
         filterState.search = '';
         filterState.statusFilter = 'all';
@@ -722,7 +728,8 @@
 
     function renderBottomNav(activeTab) {
       const bottomNav = document.getElementById('bottom-nav');
-      const tabButtons = BOTTOM_TABS.map(t => {
+      const primaryTabs = BOTTOM_TABS.filter(t => t.id !== 'stats');
+      const tabButtons = primaryTabs.map(t => {
         const isActive = t.id === activeTab && !randomViewMode;
         let activeStyle = isActive ? 'font-extrabold scale-105 opacity-100' : 'opacity-65 hover:opacity-100';
         if (isActive && activeTab === 'films') activeStyle += ' text-[#facc15]';
@@ -734,15 +741,31 @@
           </button>
         `;
       }).join('');
-      const randomButton = UNIVERSE_TABS.some(tab => tab.id === activeTab)
+      const menuIsActive = activeTab === 'stats' || randomViewMode;
+      const moreMenu = bottomNavMenuOpen
         ? `
-          <button type="button" onclick="switchToRandomForUniverse('${activeTab}')" class="flex flex-1 flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 px-0.5 sm:px-3 rounded-xl transition ${randomViewMode ? 'font-extrabold scale-105 opacity-100' : 'opacity-65 hover:opacity-100'}">
-            <span class="text-base leading-none mb-0.5">🎲</span>
-            <span class="text-[11px] sm:text-xs tracking-tight">Hasard</span>
-          </button>
+          <div id="bottom-nav-menu" class="bottom-nav-menu">
+            <button type="button" onclick="switchTab('stats')" class="${activeTab === 'stats' ? 'bottom-nav-menu-active' : ''}">
+              <span aria-hidden="true">📊</span><span>Stats</span>
+            </button>
+            <button type="button" onclick="switchToRandomForUniverse(randomCategory)" class="${randomViewMode ? 'bottom-nav-menu-active' : ''}">
+              <span aria-hidden="true">🎲</span><span>Hasard</span>
+            </button>
+          </div>
         `
         : '';
-      bottomNav.innerHTML = tabButtons + randomButton;
+      const moreButton = `
+        <button type="button" onclick="toggleBottomNavMenu()" aria-expanded="${bottomNavMenuOpen}" aria-controls="bottom-nav-menu" class="flex flex-1 flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 px-0.5 sm:px-3 rounded-xl transition ${menuIsActive ? 'font-extrabold scale-105 opacity-100' : 'opacity-65 hover:opacity-100'}">
+          <span class="text-base leading-none mb-0.5">•••</span>
+          <span class="text-[11px] sm:text-xs tracking-tight">Plus</span>
+        </button>
+      `;
+      bottomNav.innerHTML = moreMenu + tabButtons + moreButton;
+    }
+
+    function toggleBottomNavMenu() {
+      bottomNavMenuOpen = !bottomNavMenuOpen;
+      renderBottomNav(currentTab);
     }
 
     function switchToRandomForUniverse(category) {
@@ -756,9 +779,16 @@
       randomCategory = category;
       randomViewMode = true;
       currentTab = category;
+      bottomNavMenuOpen = false;
       applyThemeForTab(category);
       renderRandomView(document.getElementById('main-container'), category);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openStatsForUniverse(category) {
+      if (!UNIVERSE_TABS.some(tab => tab.id === category)) return;
+      statsCategory = category;
+      switchTab('stats');
     }
 
     /* =========================================================================
@@ -843,6 +873,8 @@
         if (filterState.statusFilter === 'done' && item.status !== 'done') return false;
         if (filterState.statusFilter === 'todo' && item.status !== 'todo') return false;
         if (filterState.statusFilter === 'in_progress' && item.status !== 'in_progress') return false;
+        if (filterState.statusFilter === 'rewatch' && item.rewatchWanted !== true) return false;
+        if (category === 'films' && filterState.sagaFilter !== 'all' && item.saga !== filterState.sagaFilter) return false;
         if (filterState.search.trim()) {
           const q = filterState.search.toLowerCase();
           const hay = [
@@ -906,26 +938,51 @@
               </span>
               <h1 class="text-2xl sm:text-3xl font-bold font-blockbuster text-[#facc15]">FILMS</h1>
             </div>
-            <button type="button" onclick="openFormModal('films')" class="px-4 py-2.5 rounded-xl bg-[#facc15] text-[#0b1e5b] font-extrabold text-sm hover:bg-yellow-300 transition self-start sm:self-auto">
-              + Ajouter un film
-            </button>
+            ${renderUniverseQuickActions(
+              'films',
+              '+ Ajouter un film',
+              'px-4 py-2.5 rounded-xl bg-[#facc15] text-[#0b1e5b] font-extrabold text-sm hover:bg-yellow-300 transition',
+              'px-3 py-2.5 rounded-xl border border-[#facc15]/50 text-[#facc15] text-xs font-bold hover:bg-[#facc15]/10 transition'
+            )}
           </div>
         `;
+        const filmSagas = [...new Set(catItems.map(item => item.saga).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
         filterBar = `
-          <div class="glass-panel grid grid-cols-1 md:grid-cols-12 gap-3 bg-[#081749]/90 p-3.5 rounded-2xl border border-[#facc15]/25">
-            <div class="md:col-span-5">
-              <input type="text" value="${escapeHtml(filterState.search)}" onchange="filterState.search=this.value;renderUniverseView(document.getElementById('main-container'),'films')" placeholder="Rechercher un film, réalisateur, acteur, saga..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#0D2B78] border border-blue-400/30 text-white placeholder-blue-300/60 text-sm focus:outline-none focus:border-[#facc15]" />
-            </div>
-            <div class="md:col-span-4">
-              <select onchange="filterState.filmSort=this.value;renderUniverseView(document.getElementById('main-container'),'films')" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0D2B78] border border-blue-400/30 text-amber-200 text-sm font-medium focus:outline-none">
-                <option value="director_chrono" ${filterState.filmSort === 'director_chrono' ? 'selected' : ''}>Réalisateur (Nom A→Z) & Année</option>
-                <option value="saga_asc" ${filterState.filmSort === 'saga_asc' ? 'selected' : ''}>Saga (A→Z) & ordre des volets</option>
-                <option value="title_asc" ${filterState.filmSort === 'title_asc' ? 'selected' : ''}>Titre (A→Z)</option>
-                <option value="year_desc" ${filterState.filmSort === 'year_desc' ? 'selected' : ''}>Année (décroissant)</option>
-              </select>
-            </div>
-            <div class="md:col-span-3 flex gap-1.5">
-              ${renderStatusPills(category, doneLabel, todoLabel)}
+          <div class="glass-panel bg-[#081749]/90 p-3.5 rounded-2xl border border-[#facc15]/25 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <div class="md:col-span-4 relative">
+                <input id="film-search" type="search" value="${escapeHtml(filterState.search)}" oninput="onFilmSearchInput(this)" placeholder="Rechercher un film, réalisateur, acteur, saga..." class="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#0D2B78] border border-blue-400/30 text-white placeholder-blue-300/60 text-sm focus:outline-none focus:border-[#facc15]" />
+                <button type="button" onclick="clearFilmSearch()" aria-label="Effacer la recherche" class="${filterState.search ? '' : 'hidden'} absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-blue-200 hover:text-white">✕</button>
+              </div>
+              <button type="button" onclick="toggleFilmFilters()" aria-expanded="${filmFiltersOpen}" aria-controls="film-filter-controls" class="md:hidden flex items-center justify-between px-3 py-2 rounded-xl border border-[#facc15]/40 text-[#facc15] text-sm font-bold">
+                <span>Filtres</span>
+                <span aria-hidden="true">${filmFiltersOpen ? '▲' : '▼'}</span>
+              </button>
+              <div id="film-filter-controls" class="${filmFiltersOpen ? '' : 'hidden'} md:block md:col-span-8">
+                <div class="grid grid-cols-1 md:grid-cols-8 gap-3">
+                  <div class="md:col-span-3">
+                    <select onchange="filterState.filmSort=this.value;renderUniverseView(document.getElementById('main-container'),'films')" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0D2B78] border border-blue-400/30 text-amber-200 text-sm font-medium focus:outline-none">
+                      <option value="director_chrono" ${filterState.filmSort === 'director_chrono' ? 'selected' : ''}>Réalisateur (Nom A→Z) & Année</option>
+                      <option value="saga_asc" ${filterState.filmSort === 'saga_asc' ? 'selected' : ''}>Saga (A→Z) & ordre des volets</option>
+                      <option value="title_asc" ${filterState.filmSort === 'title_asc' ? 'selected' : ''}>Titre (A→Z)</option>
+                      <option value="year_desc" ${filterState.filmSort === 'year_desc' ? 'selected' : ''}>Année (décroissant)</option>
+                    </select>
+                  </div>
+                  <div class="md:col-span-3">
+                    <select onchange="filterState.sagaFilter=this.value;renderUniverseView(document.getElementById('main-container'),'films')" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0D2B78] border border-blue-400/30 text-amber-200 text-sm font-medium focus:outline-none">
+                      <option value="all">Toutes les sagas</option>
+                      ${filmSagas.map(saga => `<option value="${escapeHtml(saga)}" ${filterState.sagaFilter === saga ? 'selected' : ''}>${escapeHtml(saga)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <button type="button" onclick="resetFilmFilters()" title="Réinitialiser les filtres" aria-label="Réinitialiser les filtres" class="md:col-span-2 px-3 py-2 rounded-xl border border-[#facc15]/40 text-[#facc15] text-lg font-bold hover:bg-[#facc15]/10">
+                    ↺
+                  </button>
+                  <div class="md:col-span-8 flex gap-1.5">
+                    ${renderStatusPills(category, doneLabel, todoLabel, false, catItems, true)}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         `;
@@ -936,9 +993,12 @@
               <span class="text-xs font-semibold uppercase tracking-widest text-amber-400">Télé Rétro • ${catItems.length} Série(s)</span>
               <h1 class="text-2xl sm:text-3xl font-bold text-amber-100 mt-1">Séries</h1>
             </div>
-            <button type="button" onclick="openFormModal('series')" class="px-4 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-sm hover:bg-amber-500 transition self-start sm:self-auto">
-              + Ajouter une série
-            </button>
+            ${renderUniverseQuickActions(
+              'series',
+              '+ Ajouter une série',
+              'px-4 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-sm hover:bg-amber-500 transition',
+              'px-3 py-2.5 rounded-xl border border-amber-500/50 text-amber-300 text-xs font-bold hover:bg-amber-500/10 transition'
+            )}
           </div>
         `;
         filterBar = `
@@ -956,9 +1016,12 @@
               <span class="text-xs font-semibold uppercase tracking-widest text-[#5c2323]">Bibliothèque • ${catItems.length} Livre(s)</span>
               <h1 class="text-2xl sm:text-3xl font-bold font-library text-[#261C15] mt-1">Livres</h1>
             </div>
-            <button type="button" onclick="openFormModal('livres')" class="px-4 py-2.5 rounded-xl bg-[#234234] text-[#faf6ee] font-bold text-sm hover:bg-[#193026] transition self-start sm:self-auto">
-              + Ajouter un livre
-            </button>
+            ${renderUniverseQuickActions(
+              'livres',
+              '+ Ajouter un livre',
+              'px-4 py-2.5 rounded-xl bg-[#234234] text-[#faf6ee] font-bold text-sm hover:bg-[#193026] transition',
+              'px-3 py-2.5 rounded-xl border border-[#5c2323]/35 text-[#5c2323] text-xs font-bold hover:bg-[#5c2323]/10 transition'
+            )}
           </div>
         `;
         filterBar = `
@@ -978,9 +1041,12 @@
               </span>
               <h1 class="text-2xl sm:text-3xl font-extrabold font-comic">BD</h1>
             </div>
-            <button type="button" onclick="openFormModal('bd')" class="px-4 py-2.5 rounded-xl bg-[#eab308] text-[#18181b] border-2 border-[#18181b] font-extrabold text-sm hover:bg-yellow-300 transition self-start sm:self-auto">
-              + Ajouter une BD
-            </button>
+            ${renderUniverseQuickActions(
+              'bd',
+              '+ Ajouter une BD',
+              'px-4 py-2.5 rounded-xl bg-[#eab308] text-[#18181b] border-2 border-[#18181b] font-extrabold text-sm hover:bg-yellow-300 transition',
+              'px-3 py-2.5 rounded-xl border-2 border-[#18181b] bg-white text-[#18181b] text-xs font-extrabold hover:bg-slate-100 transition'
+            )}
           </div>
         `;
         filterBar = `
@@ -1045,19 +1111,63 @@
         `;
       }
 
+      const activeFilmFilters = category === 'films'
+        ? [
+            filterState.search.trim() ? `Recherche : ${filterState.search.trim()}` : '',
+            filterState.statusFilter !== 'all'
+              ? `Statut : ${{ done: doneLabel, todo: todoLabel, rewatch: 'À revoir' }[filterState.statusFilter] || filterState.statusFilter}`
+              : '',
+            filterState.sagaFilter !== 'all' ? `Saga : ${filterState.sagaFilter}` : '',
+            filterState.filmSort !== 'director_chrono' ? 'Tri modifié' : ''
+          ].filter(Boolean)
+        : [];
+      const filmFilterSummary = category === 'films'
+        ? `
+          <div id="film-filter-summary" class="flex flex-wrap items-center gap-2 text-xs" aria-live="polite">
+            <span class="px-2.5 py-1 rounded-full bg-[#facc15] text-[#0b1e5b] font-extrabold">${filtered.length + sagaSortedItems.length} film(s) affiché(s)</span>
+            ${activeFilmFilters.map(label => `<span class="px-2.5 py-1 rounded-full border border-[#facc15]/35 bg-[#0D2B78] text-blue-100">${escapeHtml(label)}</span>`).join('')}
+          </div>
+        `
+        : '';
       const alphabetIndexHTML = renderAlphabetIndex([...filtered, ...sagaSortedItems], category);
       const alphabetIndexClass = alphabetIndexHTML ? ' has-alphabet-index' : '';
-      container.innerHTML = `<div class="space-y-6${alphabetIndexClass}">${banner}${filterBar}<div class="space-y-8">${gridHTML}</div>${alphabetIndexHTML}</div>`;
+      container.innerHTML = `<div class="space-y-6${alphabetIndexClass}">${banner}${filterBar}${filmFilterSummary}<div class="film-results space-y-8">${gridHTML}</div>${alphabetIndexHTML}</div>`;
       setupAlphabetIndexInteractions(category);
     }
 
-    function renderStatusPills(category, doneLabel, todoLabel, includeInProgress = false) {
-      const pills = [
-        { id: 'all', label: 'Tous' },
-        { id: 'done', label: doneLabel },
-        ...(includeInProgress ? [{ id: 'in_progress', label: 'En cours' }] : []),
-        { id: 'todo', label: todoLabel }
-      ];
+    function renderUniverseQuickActions(category, addLabel, addClass, secondaryClass) {
+      return `
+        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button type="button" onclick="openFormModal('${category}')" class="${addClass}">
+            ${addLabel}
+          </button>
+          <button type="button" onclick="openStatsForUniverse('${category}')" title="Voir les statistiques de cet univers" aria-label="Voir les statistiques de cet univers" class="${secondaryClass}">
+            📊 Stats
+          </button>
+          <button type="button" onclick="switchToRandomForUniverse('${category}')" title="Ouvrir Hasard pour cet univers" aria-label="Ouvrir Hasard pour cet univers" class="${secondaryClass}">
+            🎲 Hasard
+          </button>
+        </div>
+      `;
+    }
+
+    function renderStatusPills(category, doneLabel, todoLabel, includeInProgress = false, collectionItems = [], includeRewatch = false) {
+      const todoPill = { id: 'todo', label: todoLabel, count: collectionItems.filter(item => item.status === 'todo').length };
+      const donePill = { id: 'done', label: doneLabel, count: collectionItems.filter(item => item.status === 'done').length };
+      const rewatchPill = { id: 'rewatch', label: 'À revoir', count: collectionItems.filter(item => item.rewatchWanted === true).length };
+      const pills = category === 'films'
+        ? [
+            { id: 'all', label: 'Tous', count: collectionItems.length },
+            todoPill,
+            donePill,
+            ...(includeRewatch ? [rewatchPill] : [])
+          ]
+        : [
+            { id: 'all', label: 'Tous', count: collectionItems.length },
+            donePill,
+            ...(includeInProgress ? [{ id: 'in_progress', label: 'En cours' }] : []),
+            todoPill
+          ];
       return pills.map(s => {
         const active = filterState.statusFilter === s.id;
         let cls = 'flex-1 py-2 px-2 rounded-xl text-xs font-semibold transition text-center ';
@@ -1070,8 +1180,57 @@
         } else {
           cls += active ? 'bg-[#dc2626] text-white border-2 border-[#18181b] font-extrabold' : 'bg-slate-100 text-[#18181b] border border-slate-300 font-bold';
         }
-        return `<button type="button" onclick="filterState.statusFilter='${s.id}';renderUniverseView(document.getElementById('main-container'),'${category}')" class="${cls}">${s.label}</button>`;
+        const countLabel = Number.isInteger(s.count) ? `<span class="ml-1 opacity-75">${s.count}</span>` : '';
+        return `<button type="button" data-filter-label="${s.id}" onclick="setUniverseStatusFilter('${category}','${s.id}')" class="${cls}">${s.label}${countLabel}</button>`;
       }).join('');
+    }
+
+    function onFilmSearchInput(input) {
+      const cursor = input.selectionStart;
+      filterState.search = input.value;
+      renderUniverseView(document.getElementById('main-container'), 'films');
+      const searchInput = document.getElementById('film-search');
+      if (searchInput) {
+        searchInput.focus();
+        if (typeof searchInput.setSelectionRange === 'function') {
+          searchInput.setSelectionRange(cursor, cursor);
+        }
+
+      }
+    }
+
+    function setUniverseStatusFilter(category, status) {
+      filterState.statusFilter = status;
+      renderUniverseView(document.getElementById('main-container'), category);
+      if (category === 'films') showToast('Filtre de statut appliqué.', 'success');
+    }
+
+    function clearFilmSearch() {
+      filterState.search = '';
+      renderUniverseView(document.getElementById('main-container'), 'films');
+      const searchInput = document.getElementById('film-search');
+      if (searchInput) searchInput.focus();
+    }
+
+    function toggleFilmFilters() {
+      filmFiltersOpen = !filmFiltersOpen;
+      const controls = document.getElementById('film-filter-controls');
+      if (controls) controls.classList.toggle('hidden', !filmFiltersOpen);
+      const button = document.querySelector('[aria-controls="film-filter-controls"]');
+      if (button) {
+        button.setAttribute('aria-expanded', String(filmFiltersOpen));
+        const chevron = button.querySelector('[aria-hidden="true"]');
+        if (chevron) chevron.textContent = filmFiltersOpen ? '▲' : '▼';
+      }
+    }
+
+    function resetFilmFilters() {
+      filterState.search = '';
+      filterState.statusFilter = 'all';
+      filterState.filmSort = 'director_chrono';
+      filterState.sagaFilter = 'all';
+      renderUniverseView(document.getElementById('main-container'), 'films');
+      showToast('Filtres réinitialisés.', 'success');
     }
 
     function getTitleInitial(title) {
@@ -1161,6 +1320,9 @@
       const statusText = item.status === 'done'
         ? (isMedia ? 'Vu' : 'Lu')
         : (item.status === 'in_progress' ? 'En cours' : (isMedia ? 'À voir' : 'À lire'));
+      const statusClass = item.status === 'done'
+        ? 'tcg-status-done'
+        : (item.status === 'in_progress' ? 'tcg-status-progress' : 'tcg-status-todo');
       const accent = /^#[\da-f]{6}$/i.test(item.color || '') ? item.color : cardStyle.accent;
       const secondaryLabel = item.saga
         ? `Saga : ${item.saga}${item.sagaOrder ? ` · Volet ${item.sagaOrder}` : ''}`
@@ -1172,6 +1334,9 @@
         ? item.metric
         : '—';
       const metricLabel = `${metricValue} ${cardStyle.metricUnit}`;
+      const durationBadge = item.category === 'films' && Number(item.metric) > 0
+        ? `<span class="tcg-stat-badge tcg-duration-badge">${escapeHtml(metricLabel)}</span>`
+        : '';
       const repeatCount = Number(item.rewatches) || 0;
       const repeatLabel = isMedia
         ? `revisionnage${repeatCount > 1 ? 's' : ''} supplémentaire${repeatCount > 1 ? 's' : ''}`
@@ -1181,6 +1346,9 @@
         : '';
       const rewatchAction = item.category === 'films'
         ? `<button type="button" onclick="event.stopPropagation();quickRewatch('${item.id}')" title="Ajouter un revisionnage" aria-label="Ajouter un revisionnage" class="tcg-rewatch-action">+1</button>`
+        : '';
+      const rewatchWantedBadge = item.category === 'films' && item.rewatchWanted === true
+        ? '<span class="tcg-rewatch tcg-status-rewatch">À revoir</span>'
         : '';
       const posterWash = item.poster
         ? `<div class="tcg-poster-wash" aria-hidden="true"><img src="${escapeHtml(item.poster)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" /></div>`
@@ -1213,7 +1381,9 @@
             </div>
             <p class="tcg-card-detail" title="${escapeHtml(secondaryLabel)}">${escapeHtml(secondaryLabel)}</p>
             <div class="tcg-card-footer">
-              <span class="tcg-status-badge">${statusText}</span>
+              ${rewatchWantedBadge}
+              <span class="tcg-status-badge ${statusClass}">${statusText}</span>
+              ${durationBadge}
               <span class="tcg-stat-badge">${escapeHtml(formatLabel || metricLabel)}</span>
               ${rewatchAction}
             </div>
@@ -1234,7 +1404,24 @@
       item.dates = [...(item.dates || []), today];
       saveItems();
       renderUniverseView(document.getElementById('main-container'), item.category);
-      showToast(`Visionnage enregistré pour « ${item.title} ».`);
+      showToast(`Visionnage enregistré pour « ${item.title} ».`, 'success');
+    }
+
+    function toggleRewatchWanted(id) {
+      const item = items.find(i => i.id === id);
+      if (!item || item.category !== 'films') return;
+      item.rewatchWanted = item.rewatchWanted !== true;
+      saveItems();
+      openDetailModal(id);
+      if (currentTab === 'films') {
+        renderUniverseView(document.getElementById('main-container'), 'films');
+      }
+      showToast(
+        item.rewatchWanted
+          ? `« ${item.title} » ajouté aux films à revoir.`
+          : `« ${item.title} » retiré des films à revoir.`,
+        'success'
+      );
     }
 
     /* =========================================================================
@@ -1246,6 +1433,9 @@
 
       const totalCount = catItems.length;
       const doneCount = catItems.filter(i => i.status === 'done').length;
+      const notDoneCount = totalCount - doneCount;
+      const donePercent = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+      const notDonePercent = totalCount ? 100 - donePercent : 0;
       const totalViewsCount = catItems.reduce((sum, i) => {
         const base = i.status === 'done' ? 1 : 0;
         return sum + base + (i.rewatches || 0);
@@ -1302,14 +1492,18 @@
           </div>
 
           <!-- Compteurs globaux -->
-          <div class="grid grid-cols-3 gap-3 sm:gap-4">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
             <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
               <p class="text-xs font-semibold text-slate-500">Total collection</p>
               <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">${totalCount}</p>
             </div>
             <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
-              <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Vus' : 'Lus'}</p>
+              <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Vus' : 'Lus'} · ${donePercent}%</p>
               <p class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">${doneCount}</p>
+            </div>
+            <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
+              <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Non vus' : 'Non lus'} · ${notDonePercent}%</p>
+              <p class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-1">${notDoneCount}</p>
             </div>
             <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
               <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Total visionnages' : 'Total lectures'}</p>
@@ -2396,6 +2590,7 @@
         editionLabel: category !== 'films' ? document.getElementById('field-editionLabel').value.trim() : '',
         status,
         rewatches: status === 'done' ? (parseInt(document.getElementById('field-rewatches').value, 10) || 0) : 0,
+        rewatchWanted: category === 'films' && id ? !!items.find(i => i.id === id)?.rewatchWanted : false,
         dates: [...formDatesTemp],
         color: document.getElementById('field-color').value || '#0b1e5b',
         poster: document.getElementById('field-poster').value.trim()
@@ -2412,7 +2607,7 @@
       closeFormModal();
       switchTab(currentTab === 'accueil' ? category : currentTab, Boolean(id), Boolean(id));
       if (id) window.scrollTo(0, scrollPosition);
-      showToast(`« ${entry.title} » enregistré.`);
+      showToast(`« ${entry.title} » enregistré.`, 'success');
     }
 
     function openDetailModal(id) {
@@ -2449,6 +2644,7 @@
             </span>
             ${item.category === 'films' && item.videoFormat === '4K' ? '<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">4K</span>' : ''}
             ${item.category === 'films' && item.videoFormat === 'BR' ? '<span class="px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 text-xs font-bold">BR</span>' : ''}
+            ${item.category === 'films' && Number(item.metric) > 0 ? `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-bold">${escapeHtml(item.metric)} min</span>` : ''}
             ${item.isBoxset && item.boxsetName ? `<span class="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-xs font-bold">${escapeHtml(item.boxsetName)}</span>` : ''}
             ${item.editionLabel ? `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-bold">${escapeHtml(item.editionLabel)}</span>` : ''}
           </div>
@@ -2495,9 +2691,16 @@
           </div>
 
           <div class="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" onclick="addTodayDateToItem('${item.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">
-              +1 ${isMedia ? 'Revisionnage' : 'Relecture'}
-            </button>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="addTodayDateToItem('${item.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">
+                +1 ${isMedia ? 'Revisionnage' : 'Relecture'}
+              </button>
+              ${item.category === 'films' ? `
+                <button type="button" onclick="toggleRewatchWanted('${item.id}')" class="px-3.5 py-2 rounded-xl ${item.rewatchWanted ? 'bg-amber-100 text-amber-900' : 'border border-amber-300 text-amber-800'} text-xs font-bold hover:bg-amber-100">
+                  ${item.rewatchWanted ? 'Retirer de « À revoir »' : 'Ajouter à « À revoir »'}
+                </button>
+              ` : ''}
+            </div>
             <div class="flex items-center gap-2">
               <button type="button" onclick="closeDetailModal();openFormModal('${item.category}',items.find(x=>x.id==='${item.id}'))" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">
                 Modifier
@@ -2587,7 +2790,7 @@
           saveItems();
           closeDetailModal();
           switchTab(currentTab);
-          showToast('Fiche supprimée.');
+          showToast('Fiche supprimée.', 'success');
         }
       );
     }
@@ -2601,7 +2804,7 @@
           saveItems();
           closeDataModal();
           switchTab(currentTab);
-          showToast('Données d’exemple restaurées.');
+          showToast('Données d’exemple restaurées.', 'success');
         }
       );
     }

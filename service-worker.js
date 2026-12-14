@@ -1,13 +1,25 @@
-const CACHE_NAME = 'mycollection-shell-v25';
+const CACHE_NAME = 'mycollection-shell-v38';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.js?v=296ec87',
-  './styles.css?v=4c89104',
-  './tailwind.generated.css',
+  './app.js?v=film-duration',
+  './styles.css?v=mobile-effects',
+  './tailwind.generated.css?v=film-filters',
   './manifest.webmanifest',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './fonts/inter-400.ttf',
+  './fonts/inter-500.ttf',
+  './fonts/inter-600.ttf',
+  './fonts/inter-700.ttf',
+  './fonts/inter-800.ttf',
+  './fonts/lora-italic-400.ttf',
+  './fonts/lora-500.ttf',
+  './fonts/lora-700.ttf',
+  './fonts/oswald-600.ttf',
+  './fonts/oswald-700.ttf',
+  './fonts/space-grotesk-600.ttf',
+  './fonts/space-grotesk-700.ttf'
 ];
 
 self.addEventListener('install', event => {

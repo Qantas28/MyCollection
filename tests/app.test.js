@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const projectRoot = path.join(__dirname, '..');
 const appSource = fs.readFileSync(path.join(projectRoot, 'app.js'), 'utf8');
 const indexSource = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
+const stylesSource = fs.readFileSync(path.join(projectRoot, 'styles.css'), 'utf8');
 const serviceWorkerSource = fs.readFileSync(path.join(projectRoot, 'service-worker.js'), 'utf8');
 
 function loadApp(fetchImplementation = async () => {
@@ -144,6 +145,24 @@ test('the form no longer asks for a boxset', () => {
   assert.ok(!appSource.includes('toggleBoxsetInput'));
 });
 
+test('the app uses local font files instead of Google Fonts', () => {
+  assert.ok(!indexSource.includes('fonts.googleapis.com'));
+  assert.ok(!indexSource.includes('fonts.gstatic.com'));
+  assert.ok(stylesSource.includes("url('./fonts/inter-400.ttf')"));
+  assert.ok(stylesSource.includes("url('./fonts/lora-700.ttf')"));
+  assert.ok(stylesSource.includes("url('./fonts/oswald-700.ttf')"));
+  assert.ok(stylesSource.includes("url('./fonts/space-grotesk-700.ttf')"));
+});
+
+test('mobile styles simplify decorative card effects', () => {
+  const mobileStyles = stylesSource.slice(stylesSource.indexOf('@media (max-width: 639px)'));
+
+  assert.ok(mobileStyles.includes('.tcg-poster-wash'));
+  assert.ok(mobileStyles.includes('display: none'));
+  assert.ok(mobileStyles.includes('background: var(--tcg-accent)'));
+  assert.ok(mobileStyles.includes('background: #111827'));
+});
+
 test('switching tabs can preserve the active non-viewed filter', () => {
   const app = loadApp();
   const classList = { add: () => {}, remove: () => {} };
@@ -165,6 +184,204 @@ test('switching tabs can preserve the active non-viewed filter', () => {
 
   assert.equal(vm.runInContext('filterState.search', app), 'x');
   assert.equal(vm.runInContext('filterState.statusFilter', app), 'todo');
+});
+
+test('film filters support instant search, saga selection and reset', () => {
+  const app = loadApp();
+  const searchInput = {
+    value: 'dune',
+    selectionStart: 4,
+    focus: () => {},
+    setSelectionRange: () => {}
+  };
+  app.document = {
+    getElementById: id => id === 'film-search'
+      ? searchInput
+      : { innerHTML: '', dataset: {}, classList: { add: () => {}, remove: () => {} } }
+  };
+  app.renderUniverseView = () => {};
+  vm.runInContext(`filterState = { search: '', statusFilter: 'done', filmSort: 'year_desc', sagaFilter: 'Dune' };`, app);
+
+  app.onFilmSearchInput(searchInput);
+  assert.equal(vm.runInContext('filterState.search', app), 'dune');
+
+  app.resetFilmFilters();
+  assert.equal(vm.runInContext('filterState.search', app), '');
+  assert.equal(vm.runInContext('filterState.statusFilter', app), 'all');
+  assert.equal(vm.runInContext('filterState.filmSort', app), 'director_chrono');
+  assert.equal(vm.runInContext('filterState.sagaFilter', app), 'all');
+});
+
+test('film view renders saga filtering and counts', () => {
+  const app = loadApp();
+  const container = { innerHTML: '' };
+  vm.runInContext(`
+    items = [
+      { id: 'dune', category: 'films', title: 'Dune', creator: 'Villeneuve', status: 'done', saga: 'Dune', genres: [] },
+      { id: 'alien', category: 'films', title: 'Alien', creator: 'Scott', status: 'todo', saga: 'Alien', genres: [] }
+    ];
+    filterState = { search: '', statusFilter: 'all', filmSort: 'title_asc', sagaFilter: 'Dune' };
+  `, app);
+  app.document = { getElementById: () => null };
+
+  app.renderUniverseView(container, 'films');
+
+  assert.ok(container.innerHTML.includes('oninput="onFilmSearchInput(this)"'));
+  assert.ok(container.innerHTML.includes('Toutes les sagas'));
+  assert.ok(container.innerHTML.includes('Dune'));
+  assert.ok(!container.innerHTML.includes('>Alien</h3>'));
+  assert.ok(container.innerHTML.includes('Tous<span class="ml-1 opacity-75">2</span>'));
+});
+
+test('film status filters place Vu after À voir', () => {
+  const app = loadApp();
+  const html = app.renderStatusPills(
+    'films',
+    'Vu',
+    'À voir',
+    false,
+    [
+      { status: 'done', rewatchWanted: false },
+      { status: 'todo', rewatchWanted: true }
+    ],
+    true
+  );
+
+  assert.ok(html.indexOf('>Tous') < html.indexOf('>À voir'));
+  assert.ok(html.indexOf('>À voir') < html.indexOf('>Vu'));
+  assert.ok(html.indexOf('>Vu') < html.indexOf('>À revoir'));
+});
+
+test('status filter actions update the selected universe and show feedback', () => {
+  const app = loadApp();
+  app.document = { getElementById: () => ({}) };
+  app.renderUniverseView = () => {};
+  app.showToast = (message, tone) => {
+    app.toastMessage = message;
+    app.toastTone = tone;
+  };
+  vm.runInContext(`filterState = { statusFilter: 'all' };`, app);
+
+  app.setUniverseStatusFilter('films', 'done');
+
+  assert.equal(vm.runInContext('filterState.statusFilter', app), 'done');
+  assert.equal(app.toastMessage, 'Filtre de statut appliqué.');
+  assert.equal(app.toastTone, 'success');
+});
+
+test('film filter summary reports visible count and active filters', () => {
+  const app = loadApp();
+  const container = { innerHTML: '' };
+  vm.runInContext(`
+    items = [
+      { id: 'dune', category: 'films', title: 'Dune', creator: 'Villeneuve', status: 'done', saga: 'Dune', genres: [] },
+      { id: 'alien', category: 'films', title: 'Alien', creator: 'Scott', status: 'todo', saga: 'Alien', genres: [] }
+    ];
+    filterState = { search: '', statusFilter: 'done', filmSort: 'title_asc', sagaFilter: 'Dune' };
+  `, app);
+  app.document = { getElementById: () => null };
+
+  app.renderUniverseView(container, 'films');
+
+  assert.ok(container.innerHTML.includes('1 film(s) affiché(s)'));
+  assert.ok(container.innerHTML.includes('Statut : Vu'));
+  assert.ok(container.innerHTML.includes('Saga : Dune'));
+  assert.ok(container.innerHTML.includes('Tri modifié'));
+});
+
+test('mobile film filters are collapsed by default and toggle independently', () => {
+  const app = loadApp();
+  const controls = {
+    classList: {
+      toggle: (name, force) => { controls.hidden = force; }
+    },
+    hidden: false
+  };
+  const chevron = { textContent: '' };
+  const button = {
+    setAttribute: (name, value) => { button[name] = value; },
+    querySelector: () => chevron
+  };
+  app.document = {
+    getElementById: id => id === 'film-filter-controls' ? controls : null,
+    querySelector: () => button
+  };
+
+  app.toggleFilmFilters();
+  assert.equal(vm.runInContext('filmFiltersOpen', app), true);
+  assert.equal(controls.hidden, false);
+  assert.equal(button['aria-expanded'], 'true');
+  assert.equal(chevron.textContent, '▲');
+
+  app.toggleFilmFilters();
+  assert.equal(vm.runInContext('filmFiltersOpen', app), false);
+  assert.equal(controls.hidden, true);
+  assert.equal(chevron.textContent, '▼');
+});
+
+test('bottom navigation keeps primary universes and moves secondary actions to Plus', () => {
+  const app = loadApp();
+  const bottomNav = { innerHTML: '' };
+  app.document = { getElementById: () => bottomNav };
+  vm.runInContext('bottomNavMenuOpen = false;', app);
+
+  app.renderBottomNav('films');
+
+  assert.ok(bottomNav.innerHTML.includes('>Films</span>'));
+  assert.ok(bottomNav.innerHTML.includes('>Plus</span>'));
+  assert.ok(!bottomNav.innerHTML.includes('>Stats</span>'));
+  assert.ok(!bottomNav.innerHTML.includes('>Hasard</span>'));
+
+  vm.runInContext('bottomNavMenuOpen = true;', app);
+  app.renderBottomNav('films');
+
+  assert.ok(bottomNav.innerHTML.includes('id="bottom-nav-menu"'));
+  assert.ok(bottomNav.innerHTML.includes('>Stats</span>'));
+  assert.ok(bottomNav.innerHTML.includes('>Hasard</span>'));
+});
+
+test('universe quick actions open stats and hasard for the selected universe', () => {
+  const app = loadApp();
+  const switchedTabs = [];
+  app.switchTab = tab => switchedTabs.push(tab);
+  app.randomCategory = 'films';
+  app.randomViewMode = false;
+
+  app.openStatsForUniverse('livres');
+
+  assert.equal(vm.runInContext('statsCategory', app), 'livres');
+  assert.deepEqual(switchedTabs, ['stats']);
+
+  const actionsHtml = app.renderUniverseQuickActions(
+    'films',
+    '+ Ajouter un film',
+    'add-class',
+    'secondary-class'
+  );
+  assert.ok(actionsHtml.includes("openStatsForUniverse('films')"));
+  assert.ok(actionsHtml.includes("switchToRandomForUniverse('films')"));
+  assert.ok(actionsHtml.includes('📊 Stats'));
+  assert.ok(actionsHtml.includes('🎲 Hasard'));
+});
+
+test('rewatch flags toggle on film fiches', () => {
+  const app = loadApp();
+  vm.runInContext(`
+    items = [
+      { id: 'film-one', category: 'films', title: 'Film 1', status: 'todo', rewatchWanted: false },
+      { id: 'film-two', category: 'films', title: 'Film 2', status: 'todo', rewatchWanted: false }
+    ];
+    currentTab = 'films';
+  `, app);
+  app.document = { getElementById: () => ({}) };
+  app.saveItems = () => {};
+  app.openDetailModal = () => {};
+  app.renderUniverseView = () => {};
+  app.showToast = () => {};
+
+  app.toggleRewatchWanted('film-one');
+  assert.equal(vm.runInContext('items[0].rewatchWanted', app), true);
+
 });
 
 test('saving an edited item preserves the collection scroll position', () => {
@@ -500,6 +717,24 @@ test('statistics rank decades by item count within the selected category', () =>
   assert.ok(container.innerHTML.includes('2 titres'));
 });
 
+test('film statistics include viewed and not viewed percentages', () => {
+  const app = loadApp();
+  vm.runInContext(`
+    items = [
+      { id: 'done-one', category: 'films', title: 'Vu 1', status: 'done' },
+      { id: 'done-two', category: 'films', title: 'Vu 2', status: 'done' },
+      { id: 'todo-one', category: 'films', title: 'À voir', status: 'todo' }
+    ];
+    statsCategory = 'films';
+  `, app);
+  const container = { innerHTML: '' };
+
+  app.renderStatsView(container);
+
+  assert.ok(container.innerHTML.includes('Vus · 67%'));
+  assert.ok(container.innerHTML.includes('Non vus · 33%'));
+});
+
 test('all collection cards share the collectible layout and keep category details', () => {
   const app = loadApp();
   const examples = [
@@ -572,6 +807,41 @@ test('all collection cards share the collectible layout and keep category detail
   assert.ok(!standardFilmHtml.includes('STEELBOOK'));
 });
 
+test('film status badges use distinct classes for viewed, todo and rewatch states', () => {
+  const app = loadApp();
+  const base = {
+    category: 'films',
+    title: 'Film test',
+    creator: 'Réalisateur',
+    year: 2024,
+    genres: []
+  };
+
+  const doneHtml = app.renderCard({ ...base, status: 'done' });
+  const todoHtml = app.renderCard({ ...base, status: 'todo' });
+  const rewatchHtml = app.renderCard({ ...base, status: 'done', rewatchWanted: true });
+
+  assert.ok(doneHtml.includes('tcg-status-done'));
+  assert.ok(todoHtml.includes('tcg-status-todo'));
+  assert.ok(rewatchHtml.includes('tcg-status-rewatch'));
+});
+
+test('film cards and details display the recorded duration', () => {
+  const app = loadApp();
+  const cardHtml = app.renderCard({
+    category: 'films',
+    title: 'Film durée',
+    creator: 'Réalisateur',
+    status: 'done',
+    metric: 142,
+    videoFormat: 'BR'
+  });
+
+  assert.ok(cardHtml.includes('tcg-duration-badge'));
+  assert.ok(cardHtml.includes('142 min'));
+  assert.ok(cardHtml.includes('Blu-ray'));
+});
+
 test('map indexes do not replace card detail handlers', () => {
   const app = loadApp();
   const html = app.renderCard({
@@ -607,8 +877,9 @@ test('the service worker caches the local app shell during installation', async 
   await installation;
 
   assert.ok(serviceWorker.cachedAssets.includes('./index.html'));
-  assert.ok(serviceWorker.cachedAssets.includes('./app.js?v=296ec87'));
-  assert.ok(serviceWorker.cachedAssets.includes('./tailwind.generated.css'));
+  assert.ok(serviceWorker.cachedAssets.includes('./app.js?v=film-duration'));
+  assert.ok(serviceWorker.cachedAssets.includes('./fonts/inter-400.ttf'));
+  assert.ok(serviceWorker.cachedAssets.includes('./tailwind.generated.css?v=film-filters'));
   assert.ok(serviceWorker.cachedAssets.includes('./icon-512.png'));
   for (const asset of serviceWorker.cachedAssets) {
     const relativePath = asset === './'
