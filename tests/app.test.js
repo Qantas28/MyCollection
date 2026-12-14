@@ -123,6 +123,50 @@ test('opening the form resets both modal and form scroll positions', () => {
   assert.equal(additionalDetails.open, false);
 });
 
+test('random pools stay within the selected universe', () => {
+  const app = loadApp();
+  vm.runInContext(`
+    items = [
+      { id: 'film', category: 'films', genres: [] },
+      { id: 'livre', category: 'livres', genres: [] }
+    ];
+    randomBoosterCategory = 'all';
+    randomStatusFilter = 'all';
+  `, app);
+
+  assert.deepEqual(Array.from(app.getRandomPool('films'), item => item.id), ['film']);
+  assert.deepEqual(Array.from(app.getRandomPool('livres'), item => item.id), ['livre']);
+});
+
+test('the form no longer asks for a boxset', () => {
+  assert.ok(!indexSource.includes('field-isBoxset'));
+  assert.ok(!indexSource.includes('field-boxsetName'));
+  assert.ok(!appSource.includes('toggleBoxsetInput'));
+});
+
+test('switching tabs can preserve the active non-viewed filter', () => {
+  const app = loadApp();
+  const classList = { add: () => {}, remove: () => {} };
+  const elements = {
+    'app-header': { classList },
+    'bottom-nav': { classList, className: '' },
+    'main-container': { className: '' }
+  };
+  app.document = {
+    body: { className: '' },
+    getElementById: id => elements[id]
+  };
+  app.applyThemeForTab = () => {};
+  app.renderUniverseView = () => {};
+  app.window.scrollTo = () => {};
+  vm.runInContext(`filterState = { search: 'x', statusFilter: 'todo' };`, app);
+
+  app.switchTab('films', false, true);
+
+  assert.equal(vm.runInContext('filterState.search', app), 'x');
+  assert.equal(vm.runInContext('filterState.statusFilter', app), 'todo');
+});
+
 test('saving an edited item preserves the collection scroll position', () => {
   const app = loadApp();
   const fields = new Map();
@@ -273,8 +317,7 @@ test('swipe navigation follows all sections and stops at both ends', () => {
 
   assert.equal(app.getAdjacentTabForSwipe('accueil', -80), 'films');
   assert.equal(app.getAdjacentTabForSwipe('films', 80), 'accueil');
-  assert.equal(app.getAdjacentTabForSwipe('stats', -80), 'hasard');
-  assert.equal(app.getAdjacentTabForSwipe('hasard', -80), null);
+  assert.equal(app.getAdjacentTabForSwipe('stats', -80), null);
   assert.equal(app.getAdjacentTabForSwipe('accueil', 80), null);
 });
 
@@ -335,7 +378,7 @@ test('random picks retain the selected sequel instead of forcing the first saga 
     { id: 'saga-two', category: 'films', title: 'Deuxième opus', saga: 'Saga', sagaOrder: 2, status: 'todo' }
   ];
   const container = { innerHTML: '' };
-  vm.runInContext(`items = ${JSON.stringify(sagaItems)}; randomBoosterCategory = 'all'; randomStatusFilter = 'all'; currentTab = 'hasard'; Math.random = () => 0.99;`, app);
+  vm.runInContext(`items = ${JSON.stringify(sagaItems)}; randomBoosterCategory = 'all'; randomStatusFilter = 'all'; randomCategory = 'films'; randomViewMode = true; currentTab = 'films'; Math.random = () => 0.99;`, app);
   app.document = { getElementById: () => container };
   app.setTimeout = callback => callback();
 
@@ -355,7 +398,7 @@ test('booster opening stacks four cards and reveals them one at a time', () => {
   }));
   const container = { innerHTML: '' };
   let finishSpin;
-  vm.runInContext(`items = ${JSON.stringify(randomItems)}; randomBoosterCategory = 'all'; randomStatusFilter = 'all'; currentTab = 'hasard';`, app);
+  vm.runInContext(`items = ${JSON.stringify(randomItems)}; randomBoosterCategory = 'all'; randomStatusFilter = 'all'; randomCategory = 'films'; randomViewMode = true; currentTab = 'films';`, app);
   app.document = { getElementById: () => container };
   app.setTimeout = callback => { finishSpin = callback; };
 
@@ -394,6 +437,11 @@ test('booster opening stacks four cards and reveals them one at a time', () => {
   app.revealNextRandomCard();
   assert.equal(vm.runInContext('randomRevealedCount', app), 4);
   assert.equal((container.innerHTML.match(/booster-stack-layer/g) || []).length, 0);
+  assert.ok(container.innerHTML.includes('booster-stack-flip-new'));
+  assert.ok(container.innerHTML.includes('Voir le récapitulatif'));
+
+  app.showRandomSummary();
+  assert.equal(vm.runInContext('randomSummaryShown', app), true);
   assert.ok(container.innerHTML.includes('class="booster-revealed-grid"'));
   assert.equal((container.innerHTML.match(/class="collection-card tcg-card/g) || []).length, 4);
   for (const title of ['Alpha', 'Bravo', 'Charlie', 'Delta']) {

@@ -380,10 +380,13 @@
     let statsCategory = 'films';
     let randomBoosterCategory = 'all';
     let randomStatusFilter = 'all'; // 'todo' | 'done' | 'all'
+    let randomCategory = 'films';
+    let randomViewMode = false;
     let randomResults = [];
     let randomIsSpinning = false;
     let randomPackOpened = false;
     let randomRevealedCount = 0;
+    let randomSummaryShown = false;
     let formDatesTemp = [];
     let formTmdbDebounce = null;
     let modalTmdbDebounce = null;
@@ -411,8 +414,7 @@
     const BOTTOM_TABS = [
       { id: 'accueil', label: 'Accueil', icon: '🏠' },
       ...UNIVERSE_TABS,
-      { id: 'stats', label: 'Stats', icon: '📊' },
-      { id: 'hasard', label: 'Hasard', icon: '🎲' }
+      { id: 'stats', label: 'Stats', icon: '📊' }
     ];
 
     const CARD_STYLES = {
@@ -603,10 +605,13 @@
       }, { passive: true });
     }
 
-    function switchTab(tab, preserveScroll = false) {
+    function switchTab(tab, preserveScroll = false, preserveFilters = false) {
       currentTab = tab;
-      filterState.search = '';
-      filterState.statusFilter = 'all';
+      randomViewMode = false;
+      if (!preserveFilters) {
+        filterState.search = '';
+        filterState.statusFilter = 'all';
+      }
 
       const header = document.getElementById('app-header');
       const bottomNav = document.getElementById('bottom-nav');
@@ -633,8 +638,6 @@
         renderUniverseView(main, tab);
       } else if (tab === 'stats') {
         renderStatsView(main);
-      } else if (tab === 'hasard') {
-        renderRandomView(main);
       }
       if (!preserveScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -719,8 +722,8 @@
 
     function renderBottomNav(activeTab) {
       const bottomNav = document.getElementById('bottom-nav');
-      bottomNav.innerHTML = BOTTOM_TABS.map(t => {
-        const isActive = t.id === activeTab;
+      const tabButtons = BOTTOM_TABS.map(t => {
+        const isActive = t.id === activeTab && !randomViewMode;
         let activeStyle = isActive ? 'font-extrabold scale-105 opacity-100' : 'opacity-65 hover:opacity-100';
         if (isActive && activeTab === 'films') activeStyle += ' text-[#facc15]';
         if (isActive && activeTab === 'bd') activeStyle += ' text-[#dc2626]';
@@ -731,6 +734,31 @@
           </button>
         `;
       }).join('');
+      const randomButton = UNIVERSE_TABS.some(tab => tab.id === activeTab)
+        ? `
+          <button type="button" onclick="switchToRandomForUniverse('${activeTab}')" class="flex flex-1 flex-col items-center justify-center min-w-[44px] min-h-[44px] py-1 px-0.5 sm:px-3 rounded-xl transition ${randomViewMode ? 'font-extrabold scale-105 opacity-100' : 'opacity-65 hover:opacity-100'}">
+            <span class="text-base leading-none mb-0.5">🎲</span>
+            <span class="text-[11px] sm:text-xs tracking-tight">Hasard</span>
+          </button>
+        `
+        : '';
+      bottomNav.innerHTML = tabButtons + randomButton;
+    }
+
+    function switchToRandomForUniverse(category) {
+      if (!UNIVERSE_TABS.some(tab => tab.id === category)) return;
+      if (randomCategory !== category) {
+        randomResults = [];
+        randomRevealedCount = 0;
+        randomPackOpened = false;
+        randomSummaryShown = false;
+      }
+      randomCategory = category;
+      randomViewMode = true;
+      currentTab = category;
+      applyThemeForTab(category);
+      renderRandomView(document.getElementById('main-container'), category);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     /* =========================================================================
@@ -808,7 +836,7 @@
     function renderUniverseView(container, category) {
       const catItems = items.filter(i => i.category === category);
       const isMedia = category === 'films' || category === 'series';
-      const doneLabel = isMedia ? 'Déjà vu' : 'Lu';
+      const doneLabel = isMedia ? 'Vu' : 'Lu';
       const todoLabel = isMedia ? 'À voir' : 'À lire';
 
       let filtered = catItems.filter(item => {
@@ -1131,7 +1159,7 @@
       const creatorInitial = getCreatorInitial(item.creator);
       const isMedia = item.category === 'films' || item.category === 'series';
       const statusText = item.status === 'done'
-        ? (isMedia ? 'Déjà vu' : 'Lu')
+        ? (isMedia ? 'Vu' : 'Lu')
         : (item.status === 'in_progress' ? 'En cours' : (isMedia ? 'À voir' : 'À lire'));
       const accent = /^#[\da-f]{6}$/i.test(item.color || '') ? item.color : cardStyle.accent;
       const secondaryLabel = item.saga
@@ -1280,7 +1308,7 @@
               <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">${totalCount}</p>
             </div>
             <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
-              <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Déjà vus' : 'Lus'}</p>
+              <p class="text-xs font-semibold text-slate-500">${isMedia ? 'Vus' : 'Lus'}</p>
               <p class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">${doneCount}</p>
             </div>
             <div class="glass-panel bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
@@ -1366,12 +1394,12 @@
         .trim();
     }
 
-    function getRandomPool() {
+    function getRandomPool(category = randomCategory) {
       const booster = RANDOM_BOOSTERS.find(option => option.id === randomBoosterCategory);
       if (!booster) throw new Error(`Booster inconnu : ${randomBoosterCategory}`);
 
       return items.filter(i => {
-        if (i.category !== 'films') return false;
+        if (i.category !== category) return false;
         if (randomStatusFilter === 'todo' && i.status === 'done') return false;
         if (randomStatusFilter === 'done' && i.status !== 'done') return false;
         if (booster.genres.length) {
@@ -1385,15 +1413,17 @@
       });
     }
 
-    function renderRandomView(container) {
+    function renderRandomView(container, category = randomCategory) {
       const booster = RANDOM_BOOSTERS.find(option => option.id === randomBoosterCategory);
       if (!booster) throw new Error(`Booster inconnu : ${randomBoosterCategory}`);
-      const pool = getRandomPool();
+      const pool = getRandomPool(category);
       const boosterCardCount = Math.min(RANDOM_BOOSTER_SIZE, pool.length);
       const boosterCardCountLabel = `${boosterCardCount} CARTE${boosterCardCount > 1 ? 'S' : ''} À DÉCOUVRIR`;
+      const universe = UNIVERSE_TABS.find(tab => tab.id === category);
+      const isMedia = category === 'films' || category === 'series';
       const statusOptions = [
-        { id: 'todo', label: 'À voir' },
-        { id: 'done', label: 'Déjà vu' },
+        { id: 'todo', label: isMedia ? 'À voir' : 'À lire' },
+        { id: 'done', label: isMedia ? 'Vu' : 'Lu' },
         { id: 'all', label: 'Tous' }
       ];
       const cardCount = randomResults.length;
@@ -1402,18 +1432,19 @@
         : Math.max(0, cardCount - randomRevealedCount);
       const visibleResult = randomRevealedCount ? randomResults[randomRevealedCount - 1] : null;
       const canRevealNext = randomRevealedCount < cardCount;
+      const summaryReady = randomRevealedCount === cardCount && !randomSummaryShown;
 
       container.innerHTML = `
         <div class="max-w-5xl mx-auto space-y-6">
           <div class="glass-panel bg-white p-6 rounded-2xl border border-slate-200 space-y-5">
             <div>
-              <h1 class="text-2xl font-bold text-slate-900">Ouvre un booster</h1>
-              <p class="mt-1 text-sm text-slate-500">Choisis un thème et découvre jusqu’à quatre films de ta collection.</p>
+              <h1 class="text-2xl font-bold text-slate-900">Hasard · ${universe ? universe.label : category}</h1>
+              <p class="mt-1 text-sm text-slate-500">Choisis un thème et découvre jusqu’à quatre fiches de cet univers.</p>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label="Choisir un booster">
               ${RANDOM_BOOSTERS.map(option => `
-                <button type="button" onclick="randomBoosterCategory='${option.id}';randomResults=[];randomPackOpened=false;randomRevealedCount=0;renderRandomView(document.getElementById('main-container'))" ${randomIsSpinning ? 'disabled' : ''} aria-pressed="${randomBoosterCategory === option.id}" class="booster-choice ${randomBoosterCategory === option.id ? 'booster-choice-selected' : ''}" style="--booster-accent:${option.accent}">
+                <button type="button" onclick="randomBoosterCategory='${option.id}';randomResults=[];randomPackOpened=false;randomRevealedCount=0;randomSummaryShown=false;renderRandomView(document.getElementById('main-container'),randomCategory)" ${randomIsSpinning ? 'disabled' : ''} aria-pressed="${randomBoosterCategory === option.id}" class="booster-choice ${randomBoosterCategory === option.id ? 'booster-choice-selected' : ''}" style="--booster-accent:${option.accent}">
                   <span aria-hidden="true">${option.icon}</span><span>${option.label}</span>
                 </button>
               `).join('')}
@@ -1423,7 +1454,7 @@
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">À inclure</label>
               <div class="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
                 ${statusOptions.map(opt => `
-                  <button type="button" onclick="randomStatusFilter='${opt.id}';randomResults=[];randomPackOpened=false;randomRevealedCount=0;renderRandomView(document.getElementById('main-container'))" ${randomIsSpinning ? 'disabled' : ''} class="py-2 px-3 rounded-lg text-xs font-bold transition ${randomStatusFilter === opt.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">${opt.label}</button>
+                  <button type="button" onclick="randomStatusFilter='${opt.id}';randomResults=[];randomPackOpened=false;randomRevealedCount=0;randomSummaryShown=false;renderRandomView(document.getElementById('main-container'),randomCategory)" ${randomIsSpinning ? 'disabled' : ''} class="py-2 px-3 rounded-lg text-xs font-bold transition ${randomStatusFilter === opt.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">${opt.label}</button>
                 `).join('')}
               </div>
             </div>
@@ -1462,7 +1493,7 @@
                   <h2 class="text-lg font-bold text-slate-900">Booster ouvert · ${randomRevealedCount}/${randomResults.length} cartes révélées</h2>
                   <p class="mt-1 text-sm text-slate-500">${randomRevealedCount === 0 ? 'Clique sur la carte visible pour révéler la première.' : canRevealNext ? 'Clique sur la carte visible pour révéler la suivante.' : 'Toutes les cartes du booster sont révélées.'}</p>
                 </div>
-                ${canRevealNext ? `
+                ${canRevealNext || summaryReady ? `
                   <div class="booster-card-stack" aria-label="Pile de ${cardCount} cartes">
                     ${Array.from({ length: cardsBehindCount }, (_, index) => {
                       const depth = index + 1;
@@ -1478,7 +1509,7 @@
                             <strong>MYCOLLECTION</strong>
                           </div>
                           <div class="booster-stack-card-side booster-stack-card-front">
-                            ${renderCard(visibleResult, 'revealNextRandomCard()')}
+                            ${renderCard(visibleResult, summaryReady ? 'showRandomSummary()' : 'revealNextRandomCard()')}
                           </div>
                         </div>
                       </div>
@@ -1495,6 +1526,11 @@
                     ${randomResults.map(item => renderCard(item)).join('')}
                   </div>
                 `}
+                ${summaryReady ? `
+                  <button type="button" onclick="showRandomSummary()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800">
+                    Voir le récapitulatif
+                  </button>
+                ` : ''}
                 <button type="button" onclick="resetRandomBooster()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50">
                   Ouvrir un autre booster
                 </button>
@@ -1516,34 +1552,42 @@
 
     function openRandomBooster() {
       if (randomIsSpinning) return;
-      const pool = getRandomPool();
+      const pool = getRandomPool(randomCategory);
       if (!pool.length) {
-        showToast('Aucun film disponible pour ce booster et ce filtre.');
+        showToast('Aucun élément disponible pour ce booster et ce filtre.');
         return;
       }
 
       randomResults = chooseRandomItems(pool);
       randomRevealedCount = 0;
+      randomSummaryShown = false;
       randomIsSpinning = true;
       renderRandomView(document.getElementById('main-container'));
       setTimeout(() => {
         randomIsSpinning = false;
         randomPackOpened = true;
-        if (currentTab === 'hasard') renderRandomView(document.getElementById('main-container'));
+        if (randomViewMode) renderRandomView(document.getElementById('main-container'), randomCategory);
       }, 1100);
     }
 
     function revealNextRandomCard() {
       if (!randomPackOpened || randomRevealedCount >= randomResults.length) return;
       randomRevealedCount += 1;
-      if (currentTab === 'hasard') renderRandomView(document.getElementById('main-container'));
+      if (randomViewMode) renderRandomView(document.getElementById('main-container'), randomCategory);
+    }
+
+    function showRandomSummary() {
+      if (!randomPackOpened || randomRevealedCount !== randomResults.length) return;
+      randomSummaryShown = true;
+      if (randomViewMode) renderRandomView(document.getElementById('main-container'), randomCategory);
     }
 
     function resetRandomBooster() {
       randomResults = [];
       randomRevealedCount = 0;
       randomPackOpened = false;
-      renderRandomView(document.getElementById('main-container'));
+      randomSummaryShown = false;
+      renderRandomView(document.getElementById('main-container'), randomCategory);
     }
 
     /* =========================================================================
@@ -2179,8 +2223,6 @@
       const sagas = [...new Set(items.map(i => i.saga).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
       document.getElementById('saga-datalist').innerHTML = sagas.map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
 
-      const boxsets = [...new Set(items.filter(i => i.category === 'films' && i.boxsetName).map(i => i.boxsetName))].sort((a, b) => a.localeCompare(b, 'fr'));
-      document.getElementById('boxset-datalist').innerHTML = boxsets.map(b => `<option value="${escapeHtml(b)}"></option>`).join('');
     }
 
     function setFormCategory(cat) {
@@ -2210,11 +2252,6 @@
       if (isMedia && document.getElementById('form-tmdb-query').value.trim().length >= 2) {
         onFormTmdbInputChange();
       }
-    }
-
-    function toggleBoxsetInput() {
-      const checked = document.getElementById('field-isBoxset').checked;
-      document.getElementById('boxset-name-container').classList.toggle('hidden', !checked);
     }
 
     function syncStatusAndRewatches() {
@@ -2292,8 +2329,6 @@
         document.getElementById('field-synopsis').value = editItem.synopsis || '';
         document.getElementById('field-videoFormat').value = editItem.videoFormat || 'BR';
         document.getElementById('field-steelbook').checked = !!editItem.steelbook;
-        document.getElementById('field-isBoxset').checked = !!editItem.isBoxset;
-        document.getElementById('field-boxsetName').value = editItem.boxsetName || '';
         document.getElementById('field-editionLabel').value = editItem.editionLabel || '';
         document.getElementById('field-status').value = editItem.status || 'done';
         document.getElementById('field-rewatches').value = editItem.rewatches || 0;
@@ -2310,7 +2345,6 @@
       }
 
       renderFormDates();
-      toggleBoxsetInput();
       const m = document.getElementById('form-modal');
       form.scrollTop = 0;
       m.scrollTop = 0;
@@ -2330,7 +2364,6 @@
       const id = document.getElementById('field-id').value;
       const scrollPosition = window.scrollY;
       const category = document.getElementById('field-category').value;
-      const isBoxset = document.getElementById('field-isBoxset').checked;
       const status = document.getElementById('field-status').value;
       const saga = document.getElementById('field-saga').value.trim();
       const groupBySaga = category === 'films' && document.getElementById('field-group-by-saga').checked;
@@ -2358,8 +2391,8 @@
         synopsis: document.getElementById('field-synopsis').value.trim(),
         videoFormat: category === 'films' ? document.getElementById('field-videoFormat').value : 'BR',
         steelbook: category === 'films' ? document.getElementById('field-steelbook').checked : false,
-        isBoxset: category === 'films' ? isBoxset : false,
-        boxsetName: (category === 'films' && isBoxset) ? document.getElementById('field-boxsetName').value.trim() : '',
+        isBoxset: category === 'films' && id ? !!items.find(i => i.id === id)?.isBoxset : false,
+        boxsetName: category === 'films' && id ? (items.find(i => i.id === id)?.boxsetName || '') : '',
         editionLabel: category !== 'films' ? document.getElementById('field-editionLabel').value.trim() : '',
         status,
         rewatches: status === 'done' ? (parseInt(document.getElementById('field-rewatches').value, 10) || 0) : 0,
@@ -2377,7 +2410,7 @@
 
       saveItems();
       closeFormModal();
-      switchTab(currentTab === 'accueil' ? category : currentTab, Boolean(id));
+      switchTab(currentTab === 'accueil' ? category : currentTab, Boolean(id), Boolean(id));
       if (id) window.scrollTo(0, scrollPosition);
       showToast(`« ${entry.title} » enregistré.`);
     }
@@ -2388,7 +2421,7 @@
 
       const isMedia = item.category === 'films' || item.category === 'series';
       const statusLabel = item.status === 'done'
-        ? (isMedia ? 'Déjà vu' : 'Lu')
+        ? (isMedia ? 'Vu' : 'Lu')
         : (item.status === 'in_progress' ? 'En cours' : (isMedia ? 'À voir' : 'À lire'));
       const borderCls = (item.category === 'films' && item.steelbook) ? 'steelbook-border' : 'border border-slate-200';
 

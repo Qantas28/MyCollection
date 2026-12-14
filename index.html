@@ -147,7 +147,7 @@
           <select id="field-status" onchange="syncStatusAndRewatches()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold">
             <option value="todo">À voir / À lire</option>
             <option value="in_progress">En cours</option>
-            <option value="done" selected>Déjà vu / Lu</option>
+            <option value="done" selected>Vu / Lu</option>
           </select>
         </div>
 
@@ -187,17 +187,7 @@
                 <input type="checkbox" id="field-steelbook" class="rounded text-amber-600" />
                 <span>Édition Steelbook (liseré argent & doré)</span>
               </label>
-              <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input type="checkbox" id="field-isBoxset" onchange="toggleBoxsetInput()" class="rounded text-blue-600" />
-                <span>Fait partie d'un coffret</span>
-              </label>
             </div>
-          </div>
-
-          <div id="boxset-name-container" class="hidden pt-1">
-            <label class="block text-xs font-bold text-blue-950 mb-1">Nom du coffret</label>
-            <input type="text" id="field-boxsetName" list="boxset-datalist" placeholder="Ex: Coffret Trilogie 4K" class="w-full px-3.5 py-2 rounded-xl border border-blue-300 bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-            <datalist id="boxset-datalist"></datalist>
           </div>
         </div>
 
